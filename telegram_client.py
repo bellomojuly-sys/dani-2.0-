@@ -95,8 +95,16 @@ def set_webhook(token, url, secret, opener=request.urlopen):
 def read_update(update):
     """Turn one Telegram update into what Dani needs, or None for anything else.
 
-    Returns {"chat_id", "kind": "text"|"voice"|"button", ...}.
+    Returns {"chat_id", "kind": "text"|"voice"|"button", "update_id", ...}; update_id
+    (D2-087) lets the server drop the same update when Telegram sends it again.
     """
+    found = _read(update)
+    if found is not None:
+        found["update_id"] = update.get("update_id")
+    return found
+
+
+def _read(update):
     if "callback_query" in update:
         query = update["callback_query"]
         return {"kind": "button", "chat_id": str(query["message"]["chat"]["id"]),

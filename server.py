@@ -21,12 +21,13 @@ The chat itself never writes: it can only create a proposal.
 import os
 import sys
 import threading
+from collections import deque
 import time
 import uuid
 from datetime import date, datetime, timedelta
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Request
+from fastapi import APIRouter, Body, Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -1037,6 +1038,8 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
 
     # --- D2-069: Telegram, Dani as a contact she talks to ---------------------------
     telegram_history = []  # recent turns of the Telegram chat, like the page's history
+    seen_updates = deque(maxlen=500)  # D2-087: update ids already handled (Telegram retries)
+    seen_lock = threading.Lock()
     queued = []            # (at, text) messages waiting for their time (wake follow-ups)
     clock_state = {"last": live.clock()}  # the last minute the clock already handled
 
@@ -1085,13 +1088,22 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
         show_answer(answer)
 
     @app.post("/telegram/{secret}", include_in_schema=False)
-    async def telegram_update(secret: str, request: Request):
-        if telegram is None or secret != telegram["secret"] or \
-                request.headers.get("x-telegram-bot-api-secret-token") != telegram["secret"]:
+    def telegram_update(secret: str, payload: dict = Body(default_factory=dict),
+                        x_telegram_bot_api_secret_token: str = Header(default=None)):
+        # D2-087: a plain def, so FastAPI runs it in a worker thread: a long answer (reads,
+        # a plan) no longer blocks the server while Telegram waits.
+        if telegram is None or secret != telegram["secret"] or x_telegram_bot_api_secret_token != telegram["secret"]:
             raise HTTPException(status_code=404)
-        update = read_update(await request.json())
+        update = read_update(payload)
         if update is None:
             return {"ok": True}
+        if update.get("update_id") is not None:
+            # D2-087: Telegram sends an update again when the answer is slow; the id is
+            # remembered before any work starts, so a repeat is answered "ok" and dropped.
+            with seen_lock:
+                if update["update_id"] in seen_updates:
+                    return {"ok": True}
+                seen_updates.append(update["update_id"])
         if not telegram["chat_id"]:
             # Not set up yet: say the id to whoever writes, do nothing else.
             telegram["send_to"](update["chat_id"], f"Ciao! Il tuo chat id è {update['chat_id']}: "
