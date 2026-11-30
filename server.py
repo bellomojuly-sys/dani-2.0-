@@ -1275,6 +1275,7 @@ if __name__ == "__main__":  # pragma: no cover
     from notion_client import mark_done as notion_mark_done
     from notion_client import set_status as notion_set_status
     from notion_client import page_text, query_open_tasks, query_projects, query_recent_done
+    from notion_client import database_rows, search as search_notion_pages
     from notion_client import query_usage, save_usage
     from reader import build_read_tools, parse_pages
     from context import LifeContext
@@ -1356,7 +1357,7 @@ if __name__ == "__main__":  # pragma: no cover
     live = Live(fetch_tasks, fetch_events, prioritize, clock, fetch_recent_done)
     # D2-056: what the chat may read by itself. Projects & Goals and the pages
     # are optional: without their .env lines those tools are simply not offered.
-    fetch_projects = fetch_text = None
+    fetch_projects = fetch_text = notion_search = fetch_rows = None
     pages = {}
     if not demo:
         projects_db = os.environ.get("NOTION_PROJECTS_DB_ID")
@@ -1367,7 +1368,11 @@ if __name__ == "__main__":  # pragma: no cover
         except ValueError as problem:  # a typo in one variable must not stop the whole app
             print(f"read_page disabled: {problem}")
         fetch_text = lambda page_id: page_text(env["notion_token"], page_id)
-    read_tools = build_read_tools(fetch_events, lambda: list(live.tasks), fetch_projects, pages, fetch_text)
+        # D2-085: her whole Notion, as far as she shares it with the integration.
+        notion_search = lambda query: search_notion_pages(env["notion_token"], query)
+        fetch_rows = lambda database_id: database_rows(env["notion_token"], database_id)
+    read_tools = build_read_tools(fetch_events, lambda: list(live.tasks), fetch_projects, pages, fetch_text,
+                                  notion_search, fetch_rows)
     print(f"Chat read tools: {sorted(read_tools)}")
     save_totals = None
     usage_db = None if demo else os.environ.get("NOTION_USAGE_DB_ID")

@@ -470,3 +470,45 @@ def test_recent_done_asks_for_done_tasks_edited_since_the_date_newest_first():
     assert seen["url"].endswith("/databases/db1/query")
     assert {"property": "Status", "select": {"equals": "Done"}} in seen["body"]["filter"]["and"]
     assert {"timestamp": "last_edited_time", "last_edited_time": {"on_or_after": "2026-11-23"}} in seen["body"]["filter"]["and"]
+
+
+# --- D2-085: search and database rows -----------------------------------------------
+
+
+def test_search_returns_pages_and_databases_with_their_titles_and_skips_archived():
+    from notion_client import search
+
+    seen = {}
+
+    def http(url, headers, body):
+        seen.update(url=url, body=body)
+        return {"results": [
+            {"object": "page", "id": "p1", "last_edited_time": "2026-11-30T10:00:00.000Z",
+             "properties": {"Name": {"type": "title", "title": [{"plain_text": "Betsy roadmap"}]}}},
+            {"object": "database", "id": "d1", "last_edited_time": "2026-11-29T10:00:00.000Z",
+             "title": [{"plain_text": "Portfolio MA-AAI"}]},
+            {"object": "page", "id": "old", "archived": True, "properties": {}},
+            {"object": "page", "id": "p2", "properties": {}},
+        ]}
+
+    assert search("tok", "betsy", http=http) == [
+        {"id": "p1", "kind": "page", "title": "Betsy roadmap", "edited": "2026-11-30"},
+        {"id": "d1", "kind": "database", "title": "Portfolio MA-AAI", "edited": "2026-11-29"},
+        {"id": "p2", "kind": "page", "title": "(senza titolo)", "edited": ""}]
+    assert seen["url"].endswith("/search") and seen["body"]["query"] == "betsy"
+
+
+def test_database_rows_are_short_lines_with_the_filled_properties():
+    from notion_client import database_rows
+
+    answer = {"results": [{"properties": {
+        "Name": {"type": "title", "title": [{"plain_text": "Reflection AMEXIO"}]},
+        "Mese": {"type": "select", "select": {"name": "Novembre"}},
+        "Tags": {"type": "multi_select", "multi_select": [{"name": "team"}, {"name": "DL"}]},
+        "Data": {"type": "date", "date": {"start": "2026-11-11"}},
+        "Ore": {"type": "number", "number": 2.5},
+        "Fatto": {"type": "checkbox", "checkbox": True},
+        "Vuoto": {"type": "rich_text", "rich_text": []},
+        "Link": {"type": "url", "url": "https://x"}}}]}
+    assert database_rows("tok", "d1", http=lambda *a: answer) == [
+        "Reflection AMEXIO — Mese: Novembre; Tags: team, DL; Data: 2026-11-11; Ore: 2.5; Fatto: sì"]
