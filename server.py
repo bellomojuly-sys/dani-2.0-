@@ -34,6 +34,7 @@ from pydantic import BaseModel, Field
 from delete_events import PROPOSE_DELETE_SCHEMA, DeleteProposal, build_delete_proposal, describe_delete
 from plan_message import OldBlock, PlanProposal, describe_plan, describe_removal, plan_reasoning, verdict
 from week_review import describe_review, review_week
+from mail_client import by_priority, mail_priority
 from done_tasks import MARK_DONE_SCHEMA, DoneRecord, DoneTask, build_done, describe_done, task_refs
 from propose import (
     PROPOSE_MOVE_SCHEMA,
@@ -302,8 +303,10 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
             messages = recent_mail()
             when = mail_cache["at"].isoformat(timespec="seconds") if mail_cache["at"] else None
             state["sources"]["gmail"] = {"ok": mail_cache["error"] is None, "at": when, "error": mail_cache["error"]}
+            # D2-081: in reading order, each with the reason it is there.
             state["mail"] = {"on": True, "messages": [{**{k: m[k] for k in ("from_name", "subject", "box", "newsletter")},
-                                                       "date": _local_time(m["date"])} for m in messages[:20]]}
+                                                       "date": _local_time(m["date"]), "why": mail_priority(m)[1]}
+                                                      for m in by_priority(messages)[:20]]}
         return state
 
     def find_event_anywhere(key):

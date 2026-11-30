@@ -117,3 +117,34 @@ def for_the_model(messages):
         "messages": [{k: m[k] for k in ("from_name", "from", "subject", "date", "box", "newsletter", "snippet")}
                      for m in messages],
     }
+
+
+# --- D2-081: the mail by priority on the Home -------------------------------------
+
+REPLY = ("re:", "r:", "aw:", "antw:")  # a reply in the thread: someone answered her
+
+
+def mail_priority(message):
+    """(rank, why) for one message: lower rank is read first.
+
+    0 scuola — school mail from a person (teachers, Fontys);
+    1 risposta — a person answering in one of her threads;
+    2 persona — any other person;
+    3 newsletter — lists and newsletters, last.
+    """
+    if message["newsletter"]:
+        return 3, "newsletter"
+    if message["box"] == "scuola":
+        return 0, "scuola"
+    if message["subject"].strip().casefold().startswith(REPLY):
+        return 1, "risposta"
+    return 2, "persona"
+
+
+def by_priority(messages):
+    """The messages in reading order: by rank, newest first inside a rank (stable)."""
+    def moment(message):  # dates carry the sender's time zone: compare instants, not strings
+        return datetime.fromisoformat(message["date"]).timestamp() if message["date"] else 0.0
+
+    newest_first = sorted(messages, key=moment, reverse=True)
+    return sorted(newest_first, key=lambda message: mail_priority(message)[0])

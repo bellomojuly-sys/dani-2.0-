@@ -412,7 +412,7 @@ def test_the_home_shows_the_last_mail_in_amsterdam_time_and_gmail_status(tmp_pat
     state = http.get("/api/state").json()
     assert state["mail"]["on"] is True
     assert state["mail"]["messages"] == [{"from_name": "Olga", "subject": "Feedback", "box": "scuola",
-                                          "newsletter": False, "date": "2026-11-26T14:05+01:00"}]
+                                          "newsletter": False, "date": "2026-11-26T14:05+01:00", "why": "scuola"}]
     assert state["sources"]["gmail"]["ok"] is True
     http.post("/api/refresh", json={"source": "gmail"})  # "Aggiorna" reads again at once
     assert len(reads) == 2

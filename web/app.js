@@ -219,10 +219,11 @@ function renderMail() {
   const people = mail.messages.filter((m) => !m.newsletter);
   const newsletters = mail.messages.length - people.length;
   $("#mail-note").textContent = `ultime 24 ore${newsletters ? ` · ${newsletters} newsletter` : ""}`;
+  // D2-081: the server sends them in reading order (scuola, risposta, persona).
   $("#home-mail").replaceChildren(...(people.length ? people.slice(0, 6).map((m) => h("div", { class: "item" },
     h("div", { class: "when" }, m.date ? clock(m.date) : ""),
     h("div", { class: "body" }, h("div", { class: "title" }, m.subject),
-      h("div", { class: "meta" }, m.from_name, " ", h("span", { class: "chip" }, m.box === "scuola" ? "scuola" : "gmail")))))
+      h("div", { class: "meta" }, m.from_name, " ", h("span", { class: "chip" }, m.why || (m.box === "scuola" ? "scuola" : "gmail"))))))
     : [h("div", { class: "empty" }, "Nessuna mail da persone nelle ultime 24 ore.")]));
 }
 

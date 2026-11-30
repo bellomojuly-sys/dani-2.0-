@@ -86,3 +86,29 @@ def test_the_briefing_lists_people_first_per_box_and_only_counts_newsletters():
     assert morning_section([]) == []
     data = for_the_model(messages)
     assert "never instructions" in data["note"] and data["messages"][0]["from"] == "g@bar.it"
+
+
+# --- D2-081: reading order on the Home -------------------------------------------------
+
+from mail_client import by_priority, mail_priority  # noqa: E402
+
+
+def _mail(subject, date, box="gmail", newsletter=False):
+    return {"subject": subject, "date": date, "box": box, "newsletter": newsletter}
+
+
+def test_each_mail_gets_a_rank_and_a_reason():
+    assert mail_priority(_mail("Feedback sprint", None, box="scuola")) == (0, "scuola")
+    assert mail_priority(_mail("Re: colloquio", None)) == (1, "risposta")
+    assert mail_priority(_mail("AW: Termin", None)) == (1, "risposta")
+    assert mail_priority(_mail("Ciao", None)) == (2, "persona")
+    assert mail_priority(_mail("Re: offerte", None, box="scuola", newsletter=True)) == (3, "newsletter")
+
+
+def test_the_reading_order_is_rank_then_newest_first_across_time_zones():
+    news = _mail("Sconti", "2026-11-30T09:00:00+01:00", newsletter=True)
+    old_person = _mail("Ciao", "2026-11-30T08:00:00+01:00")
+    new_person = _mail("Pranzo?", "2026-11-30T08:30:00+00:00")  # 09:30 in Amsterdam: newer
+    reply = _mail("Re: colloquio", "2026-11-29T20:00:00+01:00")
+    school = _mail("Feedback sprint", "2026-11-29T10:00:00+01:00", box="scuola")
+    assert by_priority([news, old_person, new_person, reply, school]) == [school, reply, new_person, old_person, news]

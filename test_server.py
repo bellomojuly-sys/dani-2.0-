@@ -1234,3 +1234,15 @@ def test_the_evening_check_in_brings_the_week_review(tmp_path):
     app.state.tick(NOW.replace(hour=21, minute=0, second=30))
     assert chat.requests[0]["messages"][-1]["content"].startswith("È sera: guardiamo i prossimi giorni.")
     assert tg.sent[-1][1][0][0] == "Conferma tutto"
+
+
+def test_the_home_mail_comes_in_reading_order_with_its_reason(tmp_path):
+    from mail_client import parse_message
+    from test_mail_client import raw
+
+    rig = Rig(tmp_path)
+    mail = lambda since: [parse_message(raw("Shop <s@shop.it>", "Sconti")) | {"newsletter": True},
+                          parse_message(raw("Gianluca <g@bar.it>", "Re: Sito"))]
+    http = TestClient(create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None, mail=mail))
+    messages = http.get("/api/state").json()["mail"]["messages"]
+    assert [(m["subject"], m["why"]) for m in messages] == [("Re: Sito", "risposta"), ("Sconti", "newsletter")]

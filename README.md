@@ -158,6 +158,7 @@ Full roadmap with every microphase: [`docs/ROADMAP.md`](docs/ROADMAP.md). Study 
 | D2-078 | A short morning message: the day, the one task that matters, overlaps, the cycle phase | Built 🟡 30 Nov `3d0b38d` |
 | D2-079 | "Ho finito X": Dani marks those tasks Done in Notion at once, with "Annulla" (app and Telegram) | Built 🟡 30 Nov |
 | D2-080 | Week review by code (old blocks, empty days, deadlines without a block) after "ho finito" and with the evening check-in; Dani proposes the week again and Conferma tutto also removes the old blocks | Built 🟡 30 Nov |
+| D2-081 | Home: Oggi, Priorità and Mail first; mail in reading order (scuola, risposte, persone, newsletter) with the reason | Built 🟡 30 Nov |
 | D2-072 | Calendar page like Google Calendar: day / 3 days / week / month, any week, drag to move (preview → yes), event card | Built 🟡 26 Nov |
 | D2-054 | Whisper live; phone audio sent as `.m4a` | Done 23 Nov |
 | D2-038 | Online on Render | After the demo (secrets on Render) |
