@@ -8,9 +8,14 @@ repeats the URL, only the status code and Telegram's description.
 Dani talks only to Giulia: messages from any other chat are ignored
 (TELEGRAM_CHAT_ID). Until that id is set, Dani answers the first message
 with the chat id, so she can copy it into Render.
+
+D2-075: messages are sent without a parse mode, so Markdown from the model
+(``**bold**``, ``# Titolo``, backticks) arrived as raw symbols. ``plain_text``
+removes those marks before every send; lists and times stay as they are.
 """
 
 import json
+import re
 from urllib import error, request
 
 API = "https://api.telegram.org"
@@ -38,9 +43,28 @@ def call(token, method, payload=None, opener=request.urlopen, timeout=30):
     return answer.get("result")
 
 
+_PAIRED = [
+    re.compile(r"\*\*(.+?)\*\*"),  # **bold**
+    re.compile(r"__(.+?)__"),  # __bold__
+    re.compile(r"`([^`\n]+)`"),  # `code`
+]
+_TITLE = re.compile(r"^\s{0,3}#{1,6}\s+", re.MULTILINE)  # "## Titolo" -> "Titolo"
+_FENCE = re.compile(r"^\s*```[^\n]*\n?", re.MULTILINE)  # a ``` line disappears
+_STAR_BULLET = re.compile(r"^(\s*)\* ", re.MULTILINE)  # "* voce" -> "- voce"
+
+
+def plain_text(text):
+    """The model's Markdown as plain text Telegram shows cleanly (D2-075)."""
+    text = _FENCE.sub("", text)
+    for pattern in _PAIRED:
+        text = pattern.sub(r"\1", text)
+    text = _TITLE.sub("", text)
+    return _STAR_BULLET.sub(r"\1- ", text)
+
+
 def send_message(token, chat_id, text, buttons=None, silent=False, opener=request.urlopen):
     """Send a message; ``buttons`` is [(label, callback_data), ...] shown under it."""
-    payload = {"chat_id": chat_id, "text": text[:MAX_TEXT], "disable_notification": silent}
+    payload = {"chat_id": chat_id, "text": plain_text(text)[:MAX_TEXT], "disable_notification": silent}
     if buttons:
         payload["reply_markup"] = {"inline_keyboard": [[{"text": label, "callback_data": data} for label, data in buttons]]}
     return call(token, "sendMessage", payload, opener)
