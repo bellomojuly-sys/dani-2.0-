@@ -97,9 +97,10 @@ def write_rule(can_move, can_task, can_plan=False, can_delete=False, can_done=Fa
     parts = ["You cannot change the calendar or Notion yourself."]
     if can_move:
         parts.append(
-            "To move a calendar event, call the propose_move tool once: it only creates a proposal "
+            "To move one calendar event she names, call the propose_move tool once: it only creates a proposal "
             "that she confirms with a button. Events in calendars she cannot tick (shifts, lessons) "
-            "are fixed."
+            "are fixed. When she asks to plan or replan a period (\"ripianificami la settimana\", "
+            "\"organizzami domani\"), never answer with one move: use propose_plan for the whole period."
         )
     else:
         parts.append("You cannot move calendar events from this chat.")

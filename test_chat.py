@@ -307,3 +307,11 @@ def test_the_week_after_is_listed_without_references():
     assert "The week after (overview only" in text
     assert "- 2026-12-14 all day [Università] Review AMEXIO" in text and "e1:" not in text
     assert "The week after" not in describe_state({**state, "later_events": []})
+
+
+def test_replanning_is_a_whole_plan_never_one_move():
+    from chat import write_rule
+
+    rule = write_rule(can_move=True, can_task=False, can_plan=True)
+    assert "never answer with one move: use propose_plan for the whole period" in rule
+    assert "ripianificami la settimana" in rule

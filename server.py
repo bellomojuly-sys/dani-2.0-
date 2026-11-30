@@ -156,6 +156,15 @@ def _local_time(iso):
     return datetime.fromisoformat(iso).astimezone(AMSTERDAM).isoformat(timespec="minutes")
 
 
+PLAN_WORDS = ("pianific", "organizz", "rifammi la settimana", "rifai la settimana")
+
+
+def asks_for_a_plan(message):
+    """D2-082: she asks to plan or replan a period ("ripianificami la settimana", "organizzami domani")."""
+    text = message.casefold()
+    return any(word in text for word in PLAN_WORDS)
+
+
 def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
                settings_path=SETTINGS_FILE, web_dir="web", delete_event=None, move_event=None,
                create_block=None, create_task=None, read_tools=None, usage_log=None, life=None,
@@ -484,20 +493,37 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
         if lines:
             context += ("\n\nForecast of her deadlines (free hours by her rules vs estimated work; "
                         "say what is at risk before it slips and propose what to move):\n" + "\n".join(lines))
+        if create_block is not None and not old_blocks:
+            # D2-082: the week review is in every chat, so any plan she asks for sees the old
+            # blocks and the empty days, and its Conferma tutto removes the old blocks too.
+            hidden = {entry.key for entry in current.hidden_events}
+            review = review_week(live.clock().date(),
+                                 [e for e in live.events + live.later_events if e.key not in hidden], list(live.tasks))
+            found = describe_review(review)
+            if found:
+                old_blocks = review["old"]
+                context += ("\n\nWeek review by code (a plan may use the old blocks' time: they are removed with "
+                            "the same Conferma tutto):\n" + "\n".join(found))
         try:
             if move_event is None and create_task is None and create_block is None and delete_event is None \
                     and not read_tools and mood_log is None and set_status is None:
                 return {"reply": chat_reply(chat_client, context, state, body.history, body.message)}
-            turn = chat_turn(
-                chat_client, context, state, body.history, body.message,
-                PROPOSE_MOVE_SCHEMA if move_event is not None else None,
-                PROPOSE_TASK_SCHEMA if create_task is not None else None,
-                read_tools=read_tools,
-                plan_schema=PROPOSE_PLAN_SCHEMA if create_block is not None else None,
-                mood_schema=RECORD_MOOD_SCHEMA if mood_log is not None else None,
-                delete_schema=PROPOSE_DELETE_SCHEMA if delete_event is not None else None,
-                done_schema=MARK_DONE_SCHEMA if set_status is not None else None,
-            )
+            if create_block is not None and asks_for_a_plan(body.message):
+                # D2-082: "ripianificami la settimana" is a whole plan. With every tool on offer
+                # the model often fixed one event instead; code routes it to the plan only.
+                turn = chat_turn(chat_client, context, state, body.history, body.message,
+                                 read_tools=read_tools, plan_schema=PROPOSE_PLAN_SCHEMA)
+            else:
+                turn = chat_turn(
+                    chat_client, context, state, body.history, body.message,
+                    PROPOSE_MOVE_SCHEMA if move_event is not None else None,
+                    PROPOSE_TASK_SCHEMA if create_task is not None else None,
+                    read_tools=read_tools,
+                    plan_schema=PROPOSE_PLAN_SCHEMA if create_block is not None else None,
+                    mood_schema=RECORD_MOOD_SCHEMA if mood_log is not None else None,
+                    delete_schema=PROPOSE_DELETE_SCHEMA if delete_event is not None else None,
+                    done_schema=MARK_DONE_SCHEMA if set_status is not None else None,
+                )
         except ValueError as problem:
             raise HTTPException(status_code=502, detail=str(problem))
         except Exception as failure:  # the provider or the network

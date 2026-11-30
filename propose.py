@@ -385,6 +385,20 @@ def day_rule_warnings(start, end, day_events):
     return warnings
 
 
+MIN_AFTER_START = timedelta(minutes=30)
+
+
+def _from_day_start(start, end):
+    """D2-082: the model kept starting blocks at 09:00 or 09:15, while her day starts at
+    09:30 (gym and commute end then). A block that starts earlier and still has at
+    least 30 minutes after 09:30 is cut to start at 09:30; a shorter one keeps its
+    time and gets the usual warning."""
+    day_start = start.replace(hour=DAY_START.hour, minute=DAY_START.minute, second=0, microsecond=0)
+    if start < day_start and end - day_start >= MIN_AFTER_START:
+        return day_start
+    return start
+
+
 def build_plan_proposals(arguments, events, new_id):
     """Check a propose_plan call and return BlockProposals, or raise ValueError.
 
@@ -408,6 +422,7 @@ def build_plan_proposals(arguments, events, new_id):
         start, end = _amsterdam(wanted.start), _amsterdam(wanted.end)
         if end <= start:
             raise ValueError(f"«{wanted.title}»: la fine deve essere dopo l'inizio")
+        start = _from_day_start(start, end)
         blocks.append((wanted, start, end))
     minutes_per_day = {}
     for _, start, end in blocks:
