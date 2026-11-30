@@ -19,6 +19,8 @@ with its lines kept; when the message is too long the day list is cut instead.
 Pure functions: the same blocks, events and forecast always give the same text.
 """
 
+from datetime import datetime
+
 from pydantic import BaseModel
 
 from forecast import _hours
@@ -31,6 +33,14 @@ MESSAGE_CHARS = 3800  # Telegram refuses a message over 4096 characters
 CUT_DAYS = "… (il resto del piano lo vedi nell'app)"
 
 
+class OldBlock(BaseModel):
+    """A study block the week review found old (D2-080): removed with the same yes."""
+
+    key: str
+    title: str
+    start: datetime
+
+
 class PlanProposal(BaseModel):
     """A whole plan waiting for one yes."""
 
@@ -39,6 +49,16 @@ class PlanProposal(BaseModel):
     blocks: list[BlockProposal]
     fine: bool
     verdict: str
+    remove: list[OldBlock] = []
+
+
+def describe_removal(old):
+    """The line that says which old blocks the same Conferma tutto removes."""
+    if not old:
+        return ""
+    return "Tolgo i blocchi vecchi: " + "; ".join(
+        f"{short_title(block.title)} ({WEEKDAYS[block.start.weekday()]} {block.start.day}/{block.start.month})"
+        for block in old) + "."
 
 
 def short_title(title, limit=TITLE_CHARS):

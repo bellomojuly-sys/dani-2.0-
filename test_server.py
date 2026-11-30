@@ -1,7 +1,7 @@
 """Every endpoint with fake sources, a fake Notion write and fake models."""
 
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -1141,3 +1141,96 @@ def test_on_telegram_the_answer_has_annulla_and_the_button_undoes(tmp_path):
     assert text.startswith("Segnato come fatto in Notion:") and buttons[0][0] == "Annulla"
     _post(http, {"callback_query": {"id": "q", "data": buttons[0][1], "message": {"chat": {"id": 42}}}})
     assert len(statuses) == 1 and tg.answers[-1] == "Annullato: i task sono tornati com'erano."
+
+
+# --- D2-080: the week review after "ho finito" and in the evening ---------------------
+
+
+def _review_rig(tmp_path, rounds, telegram=None):
+    """Her case in small: G00 is closed now, an old G00 block sits on Thursday 12, G02 is due without a block."""
+    from models import Task
+    from test_chat import ScriptedChat
+
+    tasks = [Task(id="g00", title="Betsy · G00 Foundations", status="In Progress", deadline=NOW.date()),
+             Task(id="g02", title="Betsy · G02 MCP + RAG", status="Not Started",
+                  deadline=(NOW + timedelta(days=5)).date())]
+    old = Event(calendar="studio", title="Betsy · G00 · ripasso",
+                start=datetime(2026, 11, 12, 10, 0, tzinfo=AMSTERDAM), end=datetime(2026, 11, 12, 12, 0, tzinfo=AMSTERDAM))
+    calendar = [old]
+    live = Live(lambda: list(tasks), lambda start, end: [e for e in calendar if start <= e.start.date() < end],
+                lambda *a: {"ok": False, "reason": "no model", "priority": None}, clock=lambda: NOW)
+    live.refresh("all")
+    created, deleted, chat = [], [], ScriptedChat(rounds)
+
+    def mark(task_id):
+        tasks[:] = [t for t in tasks if t.id != task_id]
+
+    def delete(event):
+        deleted.append(event.title)
+        calendar.remove(event)
+
+    app = create_app(live, mark, chat, None, None, str(tmp_path / "s.json"), web_dir=None, telegram=telegram,
+                     set_status=lambda *a: True, create_block=lambda title, start, end: created.append(title) or "id",
+                     delete_event=delete)
+    return TestClient(app), app, chat, created, deleted
+
+
+PLAN_OVER_THE_OLD_BLOCK = json.dumps({"reasoning": "Chief, G00 è chiusa: giovedì passa a G02, scade il 15.",
+                                      "blocks": [{"title": "Betsy · G02", "start": "2026-11-12T10:00",
+                                                  "end": "2026-11-12T12:00"}]})
+
+
+def test_after_ho_finito_dani_reviews_the_week_and_proposes_it_with_the_old_blocks_removed(tmp_path):
+    http, _, chat, created, deleted = _review_rig(tmp_path, [
+        ("", [("mark_done", '{"tasks": ["t1"]}')]),
+        ("", [("propose_plan", PLAN_OVER_THE_OLD_BLOCK)])])
+    body = http.post("/api/chat", json={"message": "ho chiuso G00", "history": []}).json()
+    asked = chat.requests[1]["messages"][-1]["content"]
+    assert asked.startswith("Ho appena segnato come fatti: Betsy · G00 Foundations.")
+    assert "Blocchi vecchi (il loro task non è più aperto): Betsy · G00 · ripasso (gio 12/11)." in asked
+    assert "Betsy · G02 MCP + RAG (scade 15/11)" in asked
+    followup = body["followup"]
+    assert followup["reply"].startswith("Chief, G00 è chiusa: giovedì passa a G02, scade il 15.\n\n"
+                                        "Tolgo i blocchi vecchi: Betsy · G00 · ripasso (Gio 12/11).")
+    assert followup["plan"]["blocks"][0]["warnings"] == []  # the old block's time is free for the plan
+    assert created == [] and deleted == []  # nothing before her yes
+    done = http.post("/api/confirm", json={"id": followup["plan"]["id"]}).json()
+    assert created == ["Betsy · G02"] and deleted == ["Betsy · G00 · ripasso"]
+    assert done["message"].endswith("; tolti 1 blocchi vecchi.")
+
+
+def test_when_nothing_changed_there_is_no_second_plan(tmp_path):
+    from models import Task
+    from test_chat import ScriptedChat
+
+    rig = Rig(tmp_path)
+    rig.live.fetch_tasks = lambda: [Task(id="x", title="Senza scadenza", status="Not Started")]
+    rig.live.refresh("notion")
+    rig.live.events, rig.live.later_events = [], []
+    chat = ScriptedChat([("", [("mark_done", '{"tasks": ["t1"]}')])])
+    http = TestClient(create_app(rig.live, rig.done.append, chat, None, None, rig.path, web_dir=None,
+                                 set_status=lambda *a: True, create_block=lambda *a: "id"))
+    rig.live.fetch_events = lambda start, end: [Event(calendar="studio", title=f"Blocco {d}",
+                                                      start=datetime(2026, 11, d, 10, tzinfo=AMSTERDAM),
+                                                      end=datetime(2026, 11, d, 11, tzinfo=AMSTERDAM))
+                                                for d in range(11, 18)]
+    rig.live.refresh("calendar")
+    body = http.post("/api/chat", json={"message": "fatto", "history": []}).json()
+    assert "followup" not in body and len(chat.requests) == 1
+
+
+def test_on_telegram_the_new_week_follows_the_annulla_message(tmp_path):
+    tg = FakeTelegram()
+    http, _, _, _, _ = _review_rig(tmp_path, [("", [("mark_done", '{"tasks": ["t1"]}')]),
+                                              ("", [("propose_plan", PLAN_OVER_THE_OLD_BLOCK)])], telegram=tg)
+    _post(http, {"message": {"chat": {"id": 42}, "text": "ho chiuso G00"}})
+    assert [buttons[0][0] for _, buttons in tg.sent[-2:]] == ["Annulla", "Conferma tutto"]
+    assert "Tolgo i blocchi vecchi" in tg.sent[-1][0]
+
+
+def test_the_evening_check_in_brings_the_week_review(tmp_path):
+    tg = FakeTelegram()
+    _, app, chat, _, _ = _review_rig(tmp_path, [("", [("propose_plan", PLAN_OVER_THE_OLD_BLOCK)])], telegram=tg)
+    app.state.tick(NOW.replace(hour=21, minute=0, second=30))
+    assert chat.requests[0]["messages"][-1]["content"].startswith("È sera: guardiamo i prossimi giorni.")
+    assert tg.sent[-1][1][0][0] == "Conferma tutto"

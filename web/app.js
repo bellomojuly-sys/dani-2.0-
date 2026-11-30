@@ -643,6 +643,10 @@ async function send(text) {
     if (answer.proposal) ({ task: addTaskProposal, delete: addDeleteProposal }[answer.proposal.kind] || addProposal)(answer.proposal);
     if (answer.plan) addPlanProposal(answer.plan);  // a whole plan, one yes (D2-071)
     if (answer.undo) addUndo(answer.undo);  // tasks already marked Done, one tap to put them back (D2-079)
+    if (answer.followup) {  // D2-080: the week again, now that something is done
+      addMessage("assistant", answer.followup.reply);
+      if (answer.followup.plan) addPlanProposal(answer.followup.plan);
+    }
   } catch (failure) {
     waiting.remove();
     addMessage("note", `Dani non ha risposto: ${failure.message}`);
