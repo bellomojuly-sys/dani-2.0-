@@ -275,3 +275,35 @@ def test_the_persona_opens_every_prompt_and_lets_her_page_override_it():
     assert "a woman" in PERSONA and "\"Chief\"" in PERSONA and "\"July\"" in PERSONA
     assert "follow it over these lines" in system
     assert system.index(PERSONA) < system.index("più ironica")  # her page comes after, so it wins
+
+
+# --- D2-076: everything open, and the week after -------------------------------------
+
+
+def _task(n, status="Not Started", minutes=None):
+    return {"title": f"Task {n}", "area": "University", "deadline": None, "priority": None,
+            "status": status, "duration_minutes": minutes}
+
+
+def test_every_open_task_is_in_the_prompt_with_status_and_estimate():
+    from chat import describe_state
+
+    tasks = [_task(1, "In Progress", 360), _task(2, "Waiting")] + [_task(n) for n in range(3, 28)]
+    state = {"now": "2026-11-29T21:00:00+01:00", "days": ["2026-11-30"], "events": [], "blocks": [], "tasks": tasks}
+    text = describe_state(state)
+    assert "showing 27 of 27" in text and "- Task 27 (University, no deadline, no priority)" in text
+    assert "- Task 1 (University, no deadline, no priority, in corso, stima 360 min)" in text
+    assert "- Task 2 (University, no deadline, no priority, in attesa)" in text
+
+
+def test_the_week_after_is_listed_without_references():
+    from chat import describe_state
+
+    later = [{"start": "2026-12-14T00:00:00+01:00", "end": "2026-12-15T00:00:00+01:00", "all_day": True,
+              "calendar": "Università", "title": "Review AMEXIO"}]
+    state = {"now": "2026-11-29T21:00:00+01:00", "days": ["2026-11-30"], "events": [], "blocks": [], "tasks": [],
+             "later_events": later}
+    text = describe_state(state)
+    assert "The week after (overview only" in text
+    assert "- 2026-12-14 all day [Università] Review AMEXIO" in text and "e1:" not in text
+    assert "The week after" not in describe_state({**state, "later_events": []})

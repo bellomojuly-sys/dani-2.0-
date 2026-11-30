@@ -17,7 +17,8 @@ from persona import PERSONA
 
 MODEL = "deepseek-flash"
 MAX_HISTORY = 12  # older turns are dropped so the prompt stays small
-MAX_TASKS = 20
+MAX_TASKS = 60  # D2-076: every open task (she had 27 on 29 Nov); the cap only guards the prompt size
+STATUS_WORDS = {"In Progress": "in corso", "Waiting": "in attesa"}
 
 
 def _clock(iso):
@@ -36,10 +37,20 @@ def describe_state(state):
     lines.append("Planned study blocks (proposed by the planner, not in the calendar):")
     for block in state["blocks"]:
         lines.append(f"- {block['start'][:10]} {_clock(block['start'])}-{_clock(block['end'])} {block['title']}")
+    later = state.get("later_events") or []
+    if later:
+        lines.append("The week after (overview only: these have no reference and cannot be moved from here):")
+        for event in later:
+            when = "all day" if event["all_day"] else f"{_clock(event['start'])}-{_clock(event['end'])}"
+            lines.append(f"- {event['start'][:10]} {when} [{event['calendar']}] {event['title']}")
     lines.append(f"Open tasks, most important first (showing {min(len(state['tasks']), MAX_TASKS)} of {len(state['tasks'])}):")
     for task in state["tasks"][:MAX_TASKS]:
-        deadline = task["deadline"] or "no deadline"
-        lines.append(f"- {task['title']} ({task['area'] or 'no area'}, {deadline}, {task['priority'] or 'no priority'})")
+        details = [task["area"] or "no area", task["deadline"] or "no deadline", task["priority"] or "no priority"]
+        if task.get("status") in STATUS_WORDS:
+            details.append(STATUS_WORDS[task["status"]])
+        if task.get("duration_minutes"):
+            details.append(f"stima {task['duration_minutes']} min")
+        lines.append(f"- {task['title']} ({', '.join(details)})")
     cycle = state.get("cycle")
     if cycle:
         lines.append(f"Cycle phase (estimate): {cycle['phase']}. {cycle['hint']}")

@@ -194,3 +194,27 @@ def test_force_asks_again_with_the_same_tasks_and_context():
                 clock=lambda: __import__("datetime").datetime(2026, 11, 24, tzinfo=__import__("models").AMSTERDAM))
     assert live.update_priority("c") is True and live.update_priority("c") is False
     assert live.update_priority("c", force=True) is True and len(asked) == 2
+
+
+# --- D2-076: the week after, for the chat only --------------------------------------
+
+
+def test_one_calendar_read_covers_two_weeks_and_only_the_shown_week_is_events():
+    from models import Event
+
+    asked = []
+
+    def fetch(start, end):
+        asked.append((start, end))
+        def at(day):
+            return datetime(2026, 11, day, 10, tzinfo=AMSTERDAM)
+        return [Event(calendar="studio", title=f"giorno {day}", start=at(day), end=at(day).replace(hour=11))
+                for day in (10, 16, 17, 23)]
+
+    live = _live(fetch_events=fetch)
+    live.refresh("calendar")
+    assert asked == [(date(2026, 11, 10), date(2026, 11, 24))]  # one call, 14 days
+    state = live.state(hide_event(UserSettings(), live.later_events[1], NOW))
+    assert [e["title"] for e in state["events"]] == ["giorno 10", "giorno 16"]
+    assert [e["title"] for e in state["later_events"]] == ["giorno 17"]  # a hidden event stays hidden
+    assert [e.title for e in live.events] == ["giorno 10", "giorno 16"]  # every other check keeps the shown week

@@ -23,6 +23,7 @@ from dashboard import order_tasks, week_from
 from models import Event
 from planner import plan_study_blocks
 
+LATER_DAYS = 7  # the week after the shown one, read only for the chat (D2-076)
 NOT_ASKED = {"ok": False, "reason": "regola: scadenza, etichetta, next action", "priority": None}
 
 
@@ -56,6 +57,7 @@ class Live:
         self.clock = clock
         self.tasks = []
         self.events = []
+        self.later_events = []  # the week after the shown one (D2-076)
         self.outcome = NOT_ASKED
         self.priority_signature = None
         self.sources = {
@@ -86,15 +88,23 @@ class Live:
         return True
 
     def refresh_events(self):
+        """Read the shown week and the week after in one call (D2-076).
+
+        ``events`` stays the shown week, as every page and check expects;
+        ``later_events`` keeps the week after, only so the chat can plan
+        toward deadlines just past the shown week.
+        """
         days = week_from(self.clock().date())
+        week_end = days[-1] + timedelta(days=1)
         try:
-            events = self.fetch_events(days[0], days[-1] + timedelta(days=1))
+            events = self.fetch_events(days[0], week_end + timedelta(days=LATER_DAYS))
         except Exception as failure:
             with self.lock:
                 self._record("calendar", failure)
             return False
         with self.lock:
-            self.events = events
+            self.events = [event for event in events if event.start.date() < week_end]
+            self.later_events = [event for event in events if event.start.date() >= week_end]
             self._record("calendar")
         return True
 
@@ -163,6 +173,7 @@ class Live:
         days = week_from(today)
         with self.lock:
             tasks, all_events, sources = list(self.tasks), list(self.events), dict(self.sources)
+            later = list(self.later_events)
             fresh = self.priority_signature == self._signature(settings.context)
             outcome = self.outcome if fresh else NOT_ASKED
 
@@ -199,6 +210,7 @@ class Live:
             "days": [day.isoformat() for day in days],
             "sources": {**sources, "gmail": {"ok": None, "at": None, "error": "non collegato"}},
             "events": [event_row(event) for event in events],
+            "later_events": [event_row(event) for event in later if event.key not in hidden],
             "blocks": [block.model_dump(mode="json") for block in plan["blocks"]],
             "unplaced": [task.id for task in plan["unplaced"]],
             "rejected_blocks": sorted(rejected),
