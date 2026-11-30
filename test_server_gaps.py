@@ -44,7 +44,7 @@ def test_a_mail_or_fitbit_failure_leaves_the_briefing_working(tmp_path):
 
     _, http = app_with(tmp_path, mail=broken_mail, fitbit=BrokenFitbit())
     text = http.get("/api/briefing").json()["text"]
-    assert "Gmail" not in text and "Fitbit" not in text and text.endswith("oggi come stai?")
+    assert "Gmail" not in text and "Fitbit" not in text and text.startswith("Buongiorno Giulia")
 
 
 def test_a_fitbit_night_without_sleep_or_efficiency_is_never_invented(tmp_path):
@@ -102,7 +102,7 @@ def test_a_mood_from_the_chat_that_cannot_be_saved_says_so(tmp_path):
 def test_a_plan_whose_calendar_cannot_be_read_writes_nothing(tmp_path):
     from test_chat import ScriptedChat
 
-    plan = json.dumps({"blocks": [{"title": "A", "start": "2026-12-01T10:00", "end": "2026-12-01T11:00"}]})
+    plan = json.dumps({"reasoning": "Chief, prima Betsy.", "blocks": [{"title": "A", "start": "2026-12-01T10:00", "end": "2026-12-01T11:00"}]})
     created = []
     rig, http = app_with(tmp_path, chat=ScriptedChat([("Ecco.", [("propose_plan", plan)])]),
                          create_block=lambda *a: created.append(a) or "x")
@@ -118,11 +118,11 @@ def test_a_plan_whose_calendar_cannot_be_read_writes_nothing(tmp_path):
 def test_a_clean_plan_has_no_warning_sentence(tmp_path):
     from test_chat import ScriptedChat
 
-    plan = json.dumps({"blocks": [{"title": "A", "start": "2026-12-01T10:00", "end": "2026-12-01T11:00"}]})
+    plan = json.dumps({"reasoning": "Chief, prima Betsy.", "blocks": [{"title": "A", "start": "2026-12-01T10:00", "end": "2026-12-01T11:00"}]})
     rig, http = app_with(tmp_path, chat=ScriptedChat([("", [("propose_plan", plan)])]), create_block=lambda *a: "x")
     rig.live.fetch_events = lambda s, e: []
     reply = http.post("/api/chat", json={"message": "pianifica", "history": []}).json()["reply"]
-    assert reply == "✅ Tranquilla, riesci a fare tutto.\n\nMar 1/12\n10:00–11:00 🆕 A"
+    assert reply == "Chief, prima Betsy.\n\n✅ Tranquilla, riesci a fare tutto.\n\nMar 1/12\n10:00–11:00 🆕 A"
 
 
 def test_failed_scheduling_and_failed_wake_pushes_are_counted_not_raised(tmp_path):
@@ -291,9 +291,9 @@ def test_fitbit_endpoints_when_not_configured_or_failing(tmp_path):
 def test_mail_is_read_once_per_ten_minutes(tmp_path):
     reads = []
     _, http = app_with(tmp_path, mail=lambda since: reads.append(since) or [])
-    http.get("/api/briefing")
-    http.get("/api/briefing")
-    assert len(reads) == 1
+    http.get("/api/state")
+    http.get("/api/state")
+    assert len(reads) == 1  # the Home reads the mail (D2-078: the morning message no longer does)
 
 
 def test_get_mood_with_a_diary(tmp_path):
@@ -350,7 +350,7 @@ def test_a_plan_on_telegram_comes_as_one_message_with_one_yes(tmp_path):
 
     tg = FakeTelegram()
     created = []
-    plan = json.dumps({"blocks": [{"title": "Betsy", "start": "2026-12-01T10:00", "end": "2026-12-01T12:00"},
+    plan = json.dumps({"reasoning": "Chief, prima Betsy.", "blocks": [{"title": "Betsy", "start": "2026-12-01T10:00", "end": "2026-12-01T12:00"},
                                   {"title": "Lettura", "start": "2026-12-01T14:00", "end": "2026-12-01T15:00"}]})
     rig, http = app_with(tmp_path, telegram=tg, create_block=lambda *a: created.append(a[0]) or f"id-{len(created)}",
                          chat=ScriptedChat([("Ecco.", [("propose_plan", plan)])]))
@@ -370,7 +370,7 @@ def test_cambia_qualcosa_drops_the_plan_and_asks_what_to_change(tmp_path):
 
     tg = FakeTelegram()
     created = []
-    plan = json.dumps({"blocks": [{"title": "Betsy", "start": "2026-12-01T10:00", "end": "2026-12-01T12:00"}]})
+    plan = json.dumps({"reasoning": "Chief, prima Betsy.", "blocks": [{"title": "Betsy", "start": "2026-12-01T10:00", "end": "2026-12-01T12:00"}]})
     rig, http = app_with(tmp_path, telegram=tg, create_block=lambda *a: created.append(a) or "x",
                          chat=ScriptedChat([("", [("propose_plan", plan)])]))
     rig.live.fetch_events = lambda s, e: []
@@ -392,7 +392,7 @@ def test_a_failed_write_keeps_only_the_blocks_not_created_yet(tmp_path):
         created.append(title)
         return title
 
-    plan = json.dumps({"blocks": [{"title": t, "start": f"2026-12-01T{h}:00", "end": f"2026-12-01T{h}:30"}
+    plan = json.dumps({"reasoning": "Chief, prima Betsy.", "blocks": [{"title": t, "start": f"2026-12-01T{h}:00", "end": f"2026-12-01T{h}:30"}
                                   for t, h in (("A", 10), ("B", 11), ("C", 12))]})
     rig, http = app_with(tmp_path, chat=ScriptedChat([("", [("propose_plan", plan)])]), create_block=create)
     rig.live.fetch_events = lambda s, e: []
@@ -412,7 +412,7 @@ def test_the_home_shows_the_last_mail_in_amsterdam_time_and_gmail_status(tmp_pat
     state = http.get("/api/state").json()
     assert state["mail"]["on"] is True
     assert state["mail"]["messages"] == [{"from_name": "Olga", "subject": "Feedback", "box": "scuola",
-                                          "newsletter": False, "date": "2026-11-26T14:05+01:00"}]
+                                          "newsletter": False, "date": "2026-11-26T14:05+01:00", "why": "scuola"}]
     assert state["sources"]["gmail"]["ok"] is True
     http.post("/api/refresh", json={"source": "gmail"})  # "Aggiorna" reads again at once
     assert len(reads) == 2

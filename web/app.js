@@ -219,10 +219,11 @@ function renderMail() {
   const people = mail.messages.filter((m) => !m.newsletter);
   const newsletters = mail.messages.length - people.length;
   $("#mail-note").textContent = `ultime 24 ore${newsletters ? ` · ${newsletters} newsletter` : ""}`;
+  // D2-081: the server sends them in reading order (scuola, risposta, persona).
   $("#home-mail").replaceChildren(...(people.length ? people.slice(0, 6).map((m) => h("div", { class: "item" },
     h("div", { class: "when" }, m.date ? clock(m.date) : ""),
     h("div", { class: "body" }, h("div", { class: "title" }, m.subject),
-      h("div", { class: "meta" }, m.from_name, " ", h("span", { class: "chip" }, m.box === "scuola" ? "scuola" : "gmail")))))
+      h("div", { class: "meta" }, m.from_name, " ", h("span", { class: "chip" }, m.why || (m.box === "scuola" ? "scuola" : "gmail"))))))
     : [h("div", { class: "empty" }, "Nessuna mail da persone nelle ultime 24 ore.")]));
 }
 
@@ -642,10 +643,31 @@ async function send(text) {
     sayAloud(answer.reply);
     if (answer.proposal) ({ task: addTaskProposal, delete: addDeleteProposal }[answer.proposal.kind] || addProposal)(answer.proposal);
     if (answer.plan) addPlanProposal(answer.plan);  // a whole plan, one yes (D2-071)
+    if (answer.undo) addUndo(answer.undo);  // tasks already marked Done, one tap to put them back (D2-079)
+    if (answer.followup) {  // D2-080: the week again, now that something is done
+      addMessage("assistant", answer.followup.reply);
+      if (answer.followup.plan) addPlanProposal(answer.followup.plan);
+    }
   } catch (failure) {
     waiting.remove();
     addMessage("note", `Dani non ha risposto: ${failure.message}`);
   }
+}
+
+// D2-079: Dani already marked these tasks Done in Notion; "Annulla" puts them back.
+function addUndo(record) {
+  const buttons = h("div", { class: "row" });
+  const close = (text) => { buttons.replaceChildren(h("span", { class: "meta" }, text)); };
+  buttons.append(h("button", { class: "btn ghost small", onclick: async () => {
+    close("Rimetto com'erano…");
+    try {
+      const done = await api("/api/undo", { method: "POST", json: { id: record.id } });
+      close(done.message);
+      poll();
+    } catch (failure) { close(`Non annullato: ${failure.message}`); }
+  } }, "Annulla"));
+  $("#messages").append(h("div", { class: "msg proposal" }, buttons));
+  $("#messages").scrollTop = $("#messages").scrollHeight;
 }
 
 // A move proposed by Dani: nothing is written until Conferma is pressed.

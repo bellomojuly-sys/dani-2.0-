@@ -83,3 +83,66 @@ def test_each_broken_planning_rule_makes_a_case_fail():
     refused = run_plan_evals(lambda q: {"plan": {"blocks": []}}, [])
     assert refused[0]["missing"][0].startswith("the plan was refused")
     assert len(no_plan) == len(PLAN_CASES)
+
+
+# --- D2-077: her real replanning question, checked by code ----------------------------
+
+from evals import load_replan, replan_problems  # noqa: E402
+
+GOOD_REASONING = ("Chief: Betsy G00 e BE-07 sono indietro. La settimana è AMEXIO, perché la review è il 14.\n"
+                  "Betsy G01 slitta al 9: non ci sta.")
+
+
+def _replan_turn(blocks, reasoning=GOOD_REASONING, text=""):
+    return {"text": text, "plan": {"reasoning": reasoning, "blocks": [
+        {"title": title, "start": start, "end": end} for title, start, end in blocks]}}
+
+
+GOOD_BLOCKS = [("AMEXIO · case model v2", "2026-11-30T13:00", "2026-11-30T16:00"),
+               ("Betsy · G00", "2026-12-02T09:30", "2026-12-02T12:30")]
+
+
+def test_the_fixture_is_her_week_with_the_review_and_every_open_task():
+    state, events, context, question, now = load_replan()
+    assert question == "Questa settimana non ho chiuso alcuni task, ripianificameli."
+    assert now.isoformat() == "2026-11-29T21:00:00+01:00"
+    assert any("Review" in task["title"] and task["deadline"] == "2026-12-14" for task in state["tasks"])
+    assert any(event.calendar == "lavoro" for event in events) and state["later_events"]
+    assert "16:00" in context
+
+
+def test_a_good_replan_passes():
+    _, events, _, _, now = load_replan()
+    assert replan_problems(_replan_turn(GOOD_BLOCKS), events, now) == []
+
+
+def test_no_plan_and_no_reason_fail():
+    _, events, _, _, now = load_replan()
+    assert replan_problems({"text": "Ecco.", "plan": None}, events, now) == ["no plan was proposed"]
+    assert replan_problems(_replan_turn(GOOD_BLOCKS, reasoning=""), events, now) == [
+        "il piano non spiega il perché (manca il ragionamento)"]
+
+
+def test_a_reasoning_without_the_review_or_without_what_slips_fails():
+    _, events, _, _, now = load_replan()
+    assert replan_problems(_replan_turn(GOOD_BLOCKS, "Chief, AMEXIO prima. Betsy slitta."), events, now) == [
+        "the reasoning does not name the AMEXIO review of the 14th"]
+    assert replan_problems(_replan_turn(GOOD_BLOCKS, "Chief, focus AMEXIO: la review è il 14."), events, now) == [
+        "the reasoning does not say what slips"]
+    demo = "Chief, AMEXIO prima: la demo del modulo è il 14. Betsy G01 slitta all'8."
+    assert replan_problems(_replan_turn(GOOD_BLOCKS, demo), events, now) == []
+    no_date = "Chief, AMEXIO prima: la review arriva. Betsy G01 slitta."
+    assert replan_problems(_replan_turn(GOOD_BLOCKS, no_date), events, now) == [
+        "the reasoning does not name the AMEXIO review of the 14th"]
+
+
+def test_blocks_on_sunday_after_16_on_a_shift_day_and_in_the_past_fail():
+    _, events, _, _, now = load_replan()
+    bad = [("Riposo attivo", "2026-12-06T13:00", "2026-12-06T14:00"),  # Sunday
+           ("Betsy", "2026-12-02T15:00", "2026-12-02T18:00"),  # a shift day, past 16:00 and into the shift
+           ("Ieri", "2026-11-29T10:00", "2026-11-29T11:00")]  # before now, and a Sunday
+    problems = replan_problems(_replan_turn(bad), events, now)
+    assert any("Riposo attivo" in p and "domenica" in p for p in problems)
+    assert any("Betsy" in p and "giorno di turno" in p for p in problems)
+    assert any("Betsy" in p and "Turno ristorante" in p for p in problems)
+    assert any("Ieri" in p and "starts in the past" in p for p in problems)

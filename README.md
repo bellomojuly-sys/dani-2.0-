@@ -50,6 +50,8 @@ A terminal program where one LLM chooses between three Python tools and returns 
 | 2026-11-10 | Voice: Whisper when `OPENAI_API_KEY` is set, the browser's dictation otherwise; answers read aloud by the browser | The chat works with no new key and Whisper is one variable away; no new package |
 | 2026-11-10 | Google Calendar through the Calendar API with a service account (key file outside the repo, path in `.env`); new dependency `google-auth` (+ `requests`) only to get the access token | No login that expires every 7 days and no browser needed on a server; I decide per calendar what the account may do. iCal stays as the fallback for calendars not shared with it |
 | 2026-11-10 | Dani may write in my real calendars, only as: the model proposes (`propose_move`), code checks (fixed calendars refused, overlaps flagged), I confirm, one occurrence is changed without notifications and read back | "Move this session" is the core use and my sessions are in my real calendars; the model itself has no tool that writes |
+| 2026-11-30 | Keep DeepSeek (`deepseek-flash`); fix what the code did to its answer instead of moving to Claude | On my real data the model already reasoned like a planner; the code cut its reasoning to 300 characters, showed raw Markdown and hid 7 of my tasks. Full text: `docs/DECISION-LOG-D2-077-deepseek.md` |
+| 2026-11-30 | When I say I finished something, Dani marks those tasks Done in Notion at once and shows "Annulla" (my choice b); every other write still waits for my Conferma | One field, my own tasks, read back, fully reversible: a wrong guess costs one tap. Full text: `docs/DECISION-LOG-D2-079-mark-done.md` |
 
 ## How to run
 
@@ -149,6 +151,14 @@ Full roadmap with every microphase: [`docs/ROADMAP.md`](docs/ROADMAP.md). Study 
 | D2-068 | Priority asked only on her action (the restart cost 15k tokens each time) | Built 🟡 24 Nov |
 | D2-071 | A plan in one message, day by day with all her events, verdict computed by code, one "Conferma tutto" (Telegram and app) | Built 🟡 26 Nov `efb49fb` |
 | D2-073 | Dani proposes to delete events (up to 10, never shifts or lessons); deleted only after "Cancella" | Built 🟡 26 Nov |
+| D2-074 | The plan message opens with Dani's reasoning, whole (what is behind, the focus and why, what slips); the day list is cut first | Built 🟡 30 Nov `d5b4086` |
+| D2-075 | Telegram gets clean text: no raw `**`, `#` or backticks | Built 🟡 30 Nov `2461581` |
+| D2-076 | The chat sees every open task (status, estimate) and the week after the shown one | Built 🟡 30 Nov `42a0730` |
+| D2-077 | Her real "ripianificameli" of 29 Nov as an evaluation (`python3 evals.py --replan`); the planning rule asks for the reasoning in her planner's order | Built 🟡 30 Nov; deepseek-flash 0/3 before, 4/6 after |
+| D2-078 | A short morning message: the day, the one task that matters, overlaps, the cycle phase | Built 🟡 30 Nov `3d0b38d` |
+| D2-079 | "Ho finito X": Dani marks those tasks Done in Notion at once, with "Annulla" (app and Telegram) | Built 🟡 30 Nov |
+| D2-080 | Week review by code (old blocks, empty days, deadlines without a block) after "ho finito" and with the evening check-in; Dani proposes the week again and Conferma tutto also removes the old blocks | Built 🟡 30 Nov |
+| D2-081 | Home: Oggi, Priorità and Mail first; mail in reading order (scuola, risposte, persone, newsletter) with the reason | Built 🟡 30 Nov |
 | D2-072 | Calendar page like Google Calendar: day / 3 days / week / month, any week, drag to move (preview → yes), event card | Built 🟡 26 Nov |
 | D2-054 | Whisper live; phone audio sent as `.m4a` | Done 23 Nov |
 | D2-038 | Online on Render | After the demo (secrets on Render) |

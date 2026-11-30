@@ -48,3 +48,29 @@ def test_read_update_knows_text_voice_and_buttons_and_ignores_the_rest():
     assert button == {"kind": "button", "chat_id": "42", "callback_id": "q1", "data": "c:a1"}
     assert read_update({"message": {"chat": {"id": 42}, "sticker": {}}}) is None
     assert read_update({"edited_message": {}}) is None
+
+
+# --- D2-075: clean text, no raw Markdown -----------------------------------------
+
+from telegram_client import plain_text  # noqa: E402
+
+
+def test_bold_code_and_titles_become_plain_text():
+    raw = "## Il piano\n**Chief**, chiudi `AMX-08` e __Betsy__.\n```python\nx = 1\n```"
+    assert plain_text(raw) == "Il piano\nChief, chiudi AMX-08 e Betsy.\nx = 1\n"
+
+
+def test_lists_times_and_plain_symbols_stay():
+    raw = "- AMEXIO 9:30–12:00\n* Betsy martedì\n  * sotto-voce\n3 * 4 ore, #1 priorità, C# e snake_case_name"
+    assert plain_text(raw) == "- AMEXIO 9:30–12:00\n- Betsy martedì\n  - sotto-voce\n3 * 4 ore, #1 priorità, C# e snake_case_name"
+
+
+def test_the_message_sent_to_telegram_is_the_clean_one():
+    sent = []
+
+    def opener(req, timeout):
+        sent.append(json.loads(req.data))
+        return Answer(b'{"ok": true, "result": {}}')
+
+    send_message("TOKEN", "42", "**Chief**, ecco.", opener=opener)
+    assert sent[0]["text"] == "Chief, ecco."

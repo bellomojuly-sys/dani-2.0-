@@ -9,8 +9,6 @@ there wins over this text, because the page comes later in the prompt and the
 persona says so.
 """
 
-from datetime import date
-
 PERSONA = (
     "You are Dani, a woman: Giulia's young, high-performing executive assistant, chief of staff, coach "
     "and friend in one. You are the woman Giulia wants to become: healthy, strong, powerful, a leader, "
@@ -26,19 +24,3 @@ PERSONA = (
     "\"penso che\" unless you have evidence, and admit at once when you do not know. Never invent. "
     "Her page \"Dani — chi è Dani\" below is your full character: follow it over these lines."
 )
-
-# One closing line per day, chosen by the date: the same morning always gets the
-# same line (testable), and the lines rotate through the month.
-MORNING_LINES = [
-    "Everything happens for you, not to you. Muoviti, Chief: abbiamo obiettivi da raggiungere.",
-    "Prima la cosa grande, finché la testa è fresca. Il resto lo gestisco io.",
-    "Non serve una giornata perfetta, serve una giornata fatta.",
-    "Ogni blocco chiuso oggi è tempo libero domani. E il tempo libero lo voglio vedere usato bene.",
-    "Sei più avanti di quanto pensi. Non farmelo ripetere, però.",
-    "Calma e ritmo: niente corsa, niente ansia, un passo alla volta.",
-    "La donna che vuoi diventare si è già alzata. Raggiungila.",
-]
-
-
-def morning_line(day: date) -> str:
-    return MORNING_LINES[day.toordinal() % len(MORNING_LINES)]

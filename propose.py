@@ -334,6 +334,14 @@ PROPOSE_PLAN_SCHEMA = {
         "parameters": {
             "type": "object",
             "properties": {
+                "reasoning": {
+                    "type": "string",
+                    "description": (
+                        "What she reads first, in Italian, as Dani, plain text without Markdown, a few short "
+                        "lines: what is behind or open, where to focus this period and why (the nearest real "
+                        "deadline or review), where each project goes, and what slips and by how much."
+                    ),
+                },
                 "blocks": {
                     "type": "array",
                     "maxItems": MAX_PLAN_BLOCKS,
@@ -350,7 +358,7 @@ PROPOSE_PLAN_SCHEMA = {
                     },
                 },
             },
-            "required": ["blocks"],
+            "required": ["reasoning", "blocks"],
             "additionalProperties": False,
         },
     },

@@ -32,7 +32,10 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from delete_events import PROPOSE_DELETE_SCHEMA, DeleteProposal, build_delete_proposal, describe_delete
-from plan_message import PlanProposal, describe_plan, verdict
+from plan_message import OldBlock, PlanProposal, describe_plan, describe_removal, plan_reasoning, verdict
+from week_review import describe_review, review_week
+from mail_client import by_priority, mail_priority
+from done_tasks import MARK_DONE_SCHEMA, DoneRecord, DoneTask, build_done, describe_done, task_refs
 from propose import (
     PROPOSE_MOVE_SCHEMA,
     PROPOSE_TASK_SCHEMA,
@@ -49,15 +52,14 @@ from propose import (
     event_refs,
 )
 
-from chat import chat_reply, chat_turn, speech_to_text
+from chat import MAX_TASKS, chat_reply, chat_turn, speech_to_text
 from context import combine
 from focus import focus_prompt
 from briefing import build_briefing
 from reminders import plan_day_messages
 from mood import RECORD_MOOD_SCHEMA, mood_prompt
-from forecast import at_risk, forecast
+from forecast import forecast
 from wake import snooze_messages, stopped_message
-from mail_client import morning_section
 from memory_store import reaction_summary
 from fitbit_client import authorize_url
 import hashlib
@@ -158,8 +160,10 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
                settings_path=SETTINGS_FILE, web_dir="web", delete_event=None, move_event=None,
                create_block=None, create_task=None, read_tools=None, usage_log=None, life=None,
                week_focus=None, send_note=None, character=None, mood_log=None, telegram=None,
-               caller=None, memory=None, mail=None, fitbit=None):
+               caller=None, memory=None, mail=None, fitbit=None, set_status=None):
     """Build the app. mark_done(task_id) performs the Notion write;
+    set_status(task_id, status) puts a task back (D2-079: with it, the chat may
+    mark tasks Done from her words, and "Annulla" undoes it);
     chat_client / voice_client are OpenAI-style clients or None (= not set up);
     pin, when set, must come in the X-Dani-Pin header of every /api request;
     delete_event(event), move_event(event, start, end) and
@@ -299,8 +303,10 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
             messages = recent_mail()
             when = mail_cache["at"].isoformat(timespec="seconds") if mail_cache["at"] else None
             state["sources"]["gmail"] = {"ok": mail_cache["error"] is None, "at": when, "error": mail_cache["error"]}
+            # D2-081: in reading order, each with the reason it is there.
             state["mail"] = {"on": True, "messages": [{**{k: m[k] for k in ("from_name", "subject", "box", "newsletter")},
-                                                       "date": _local_time(m["date"])} for m in messages[:20]]}
+                                                       "date": _local_time(m["date"]), "why": mail_priority(m)[1]}
+                                                      for m in by_priority(messages)[:20]]}
         return state
 
     def find_event_anywhere(key):
@@ -406,7 +412,60 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
         remember("log_message", "app", "assistant", answer.get("reply", ""))
         return answer
 
-    def chat_answer(body: ChatBody):
+    REPLAN_ASK = (
+        "Ripianifica i prossimi 7 giorni con propose_plan: riempi i giorni vuoti con i task aperti più urgenti, "
+        "dai un blocco ai task che scadono e non ne hanno; i blocchi vecchi verranno tolti con la stessa conferma, "
+        "puoi usare il loro tempo. Nel reasoning dimmi prima cosa è cambiato e perché organizzi così."
+    )
+
+    def review_and_replan(why):
+        """D2-080: the code's week review; when something changed, Dani proposes the week again.
+        Returns the chat answer with the plan, or None (nothing changed, no model, no calendar writes)."""
+        if chat_client is None or create_block is None:
+            return None
+        hidden = {entry.key for entry in settings().hidden_events}
+        events = [event for event in live.events + live.later_events if event.key not in hidden]
+        review = review_week(live.clock().date(), events, list(live.tasks))
+        lines = describe_review(review)
+        if not lines:
+            return None
+        message = why + "\n\nRevisione della settimana (fatta dal codice):\n" + "\n".join(lines) + "\n\n" + REPLAN_ASK
+        try:
+            return chat_answer(ChatBody(message=message, history=[]), old_blocks=review["old"])
+        except HTTPException:
+            return None
+
+    def mark_tasks_done(turn, state):
+        """D2-079: her words named finished tasks; mark them Done now, keep the undo."""
+        refs = task_refs(state["tasks"][:MAX_TASKS])
+        try:
+            chosen = build_done(turn["done"], refs)
+        except ValueError as problem:
+            return {"reply": f"Non ho segnato niente: {problem}.", "reads": turn["reads"]}
+        marked, failed = [], []
+        for task in chosen:
+            try:
+                mark_done(task["id"])
+                marked.append(DoneTask(id=task["id"], title=task["title"], status=task["status"]))
+            except RuntimeError:
+                failed.append(task["title"])
+        live.refresh("notion")
+        record = DoneRecord(id=uuid.uuid4().hex[:8], tasks=marked)
+        text = describe_done(record, failed) if marked else "Non sono riuscita a segnare niente in Notion."
+        if turn["text"]:
+            text = turn["text"] + "\n\n" + text
+        if not marked:
+            return {"reply": text, "reads": turn["reads"]}
+        proposals[record.id] = record
+        answer = {"reply": text, "undo": record.model_dump(), "reads": turn["reads"]}
+        followup = review_and_replan("Ho appena segnato come fatti: " + "; ".join(t.title for t in marked) + ".")
+        if followup is not None:
+            answer["followup"] = followup  # D2-080: the week again, now that this is done
+        return answer
+
+    def chat_answer(body: ChatBody, old_blocks=()):
+        """One chat turn. ``old_blocks`` (D2-080) are study blocks the week review
+        found old: a plan may take their time, and its Conferma tutto removes them."""
         if chat_client is None:
             raise HTTPException(status_code=503, detail="chat non configurata: manca DEEPSEEK_API_KEY")
         current = settings()
@@ -427,7 +486,7 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
                         "say what is at risk before it slips and propose what to move):\n" + "\n".join(lines))
         try:
             if move_event is None and create_task is None and create_block is None and delete_event is None \
-                    and not read_tools and mood_log is None:
+                    and not read_tools and mood_log is None and set_status is None:
                 return {"reply": chat_reply(chat_client, context, state, body.history, body.message)}
             turn = chat_turn(
                 chat_client, context, state, body.history, body.message,
@@ -437,6 +496,7 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
                 plan_schema=PROPOSE_PLAN_SCHEMA if create_block is not None else None,
                 mood_schema=RECORD_MOOD_SCHEMA if mood_log is not None else None,
                 delete_schema=PROPOSE_DELETE_SCHEMA if delete_event is not None else None,
+                done_schema=MARK_DONE_SCHEMA if set_status is not None else None,
             )
         except ValueError as problem:
             raise HTTPException(status_code=502, detail=str(problem))
@@ -453,14 +513,18 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
                 return {"reply": f"Non riesco a salvare nel diario: {failure}.", "reads": turn["reads"]}
             text = turn["text"] or f"Segnato: energia {saved.energy}/5."
             return {"reply": text, "mood": saved.model_dump(), "reads": turn["reads"]}
+        if turn.get("done") is not None:
+            return mark_tasks_done(turn, state)
         if turn.get("plan") is not None:
             # A plan: read the whole period, check every block, show them. Nothing is written here.
             try:
+                reasoning = plan_reasoning(turn["plan"], turn["text"])  # D2-074: no plan without its why
                 days = sorted(datetime.fromisoformat(str(block["start"])[:16]).date()
                               for block in turn["plan"].get("blocks", []))
                 period = live.fetch_events(days[0], days[-1] + timedelta(days=1)) if days else []
                 hidden = {entry.key for entry in current.hidden_events}
-                period = [event for event in period if event.key not in hidden]
+                gone = {event.key for event in old_blocks}
+                period = [event for event in period if event.key not in hidden and event.key not in gone]
                 made = build_plan_proposals(turn["plan"], period, lambda: uuid.uuid4().hex[:8])
             except (ValueError, TypeError, KeyError, AttributeError) as problem:
                 return {"reply": f"Non posso proporre questo piano: {problem}.", "reads": turn["reads"]}
@@ -470,9 +534,11 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
             # One message, day by day, one yes for the whole plan (D2-071).
             rows = current_forecast()
             fine, line = verdict(made, rows["rows"], rows["error"])
-            plan = PlanProposal(id=uuid.uuid4().hex[:8], blocks=made, fine=fine, verdict=line)
+            remove = [OldBlock(key=e.key, title=e.title, start=e.start) for e in old_blocks] if delete_event else []
+            plan = PlanProposal(id=uuid.uuid4().hex[:8], blocks=made, fine=fine, verdict=line, remove=remove)
             proposals[plan.id] = plan
-            text = describe_plan(made, period, line, note=turn["text"] or "")
+            removal = describe_removal(remove)
+            text = describe_plan(made, period, line, reasoning + ("\n\n" + removal if removal else ""))
             return {"reply": text, "plan": plan.model_dump(mode="json"), "reads": turn["reads"]}
         if turn["task"] is not None:
             # The model asked for a new task: check it in code and show it. Nothing is written here.
@@ -510,19 +576,8 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
         today = live.clock().date()
         focus = week_focus.status(today) if week_focus is not None else None
         mood = mood_log.status(today) if mood_log is not None else None
-        note = build_briefing(live.state(settings()), focus, mood)
-        extra = []
-        summary = body_today()
-        if summary and summary.get("sleep_hours") is not None:
-            extra.append(f"Stanotte hai dormito {summary['sleep_hours']:g} ore (Fitbit).")
-        extra += morning_section(recent_mail())
-        risky = describe_forecast(at_risk(current_forecast()["rows"]))
-        if risky:
-            extra.append("Attenzione: " + " ".join(risky[:2]))
-        if extra:
-            text = note["text"].splitlines()
-            note = {**note, "text": "\n".join(text[:-2] + extra + text[-2:])}
-        return note
+        # D2-078: the morning message is only the day; mail, sleep and risks live in the dashboard.
+        return build_briefing(live.state(settings()), focus, mood)
 
     @api.get("/briefing")
     def get_briefing():
@@ -769,12 +824,24 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
                     live.refresh("calendar")
                     raise HTTPException(status_code=502, detail=f"creati {len(created)} blocchi su {total}: {failure}")
                 proposal.blocks.pop(0)
+            removed = 0
+            while proposal.remove:  # D2-080: the old blocks go with the same yes
+                event = find_event_anywhere(proposal.remove[0].key)
+                if event is not None:
+                    try:
+                        delete_event(event)
+                    except (RuntimeError, ValueError) as failure:
+                        live.refresh("calendar")
+                        raise HTTPException(status_code=502, detail=f"blocchi creati; tolti {removed} vecchi, poi: {failure}")
+                proposal.remove.pop(0)
+                removed += 1
             del proposals[body.id]  # confirming twice changes nothing more
             live.refresh("calendar")
             found = sum(1 for event in live.events if event.api_id in set(created))
             return {"ok": True, "title": f"{total} blocchi", "created": len(created), "read_back": found == len(created),
                     "message": f"Fatto: {len(created)} blocchi nel calendario"
-                               + (", riletti." if found == len(created) else f"; ne rileggo solo {found}.")}
+                               + (", riletti" if found == len(created) else f"; ne rileggo solo {found}")
+                               + (f"; tolti {removed} blocchi vecchi." if removed else ".")}
         if isinstance(proposal, BlockProposal):
             if create_block is None:  # pragma: no cover - defensive: no block preview exists without create_block
                 raise HTTPException(status_code=503, detail="il calendario studio non è collegato in scrittura")
@@ -815,6 +882,24 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
     def post_reject(body: ProposalBody):
         proposals.pop(body.id, None)
         return {"ok": True}
+
+    @api.post("/undo")
+    def post_undo(body: ProposalBody):
+        """D2-079 "Annulla": every task Dani marked Done goes back to its old status."""
+        record = proposals.get(body.id)
+        if not isinstance(record, DoneRecord):
+            raise HTTPException(status_code=404, detail="niente da annullare")
+        failed = []
+        for task in record.tasks:
+            try:
+                set_status(task.id, task.status)
+            except (RuntimeError, ValueError):
+                failed.append(task.title)
+        del proposals[body.id]
+        live.refresh("notion")
+        if failed:
+            return {"ok": False, "message": "Non sono riuscita a rimettere: " + "; ".join(failed) + "."}
+        return {"ok": True, "message": "Annullato: i task sono tornati com'erano."}
 
     @api.post("/transcribe")
     async def post_transcribe(request: Request):
@@ -931,6 +1016,11 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
             proposal_id = answer["proposal"]["id"]
             tell(answer["reply"], [("Cancella", f"c:{proposal_id}"), ("Annulla", f"r:{proposal_id}")])
             return
+        if answer.get("undo"):
+            tell(answer["reply"], [("Annulla", f"u:{answer['undo']['id']}")])
+            if answer.get("followup"):
+                show_answer(answer["followup"])
+            return
         if answer.get("plan"):
             plan_id = answer["plan"]["id"]
             tell(answer["reply"], [("Conferma tutto", f"c:{plan_id}"), ("Cambia qualcosa", f"m:{plan_id}")])
@@ -992,6 +1082,8 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
                     done = post_confirm(ProposalBody(id=proposal_id))
                     text = done.get("message") or (
                         "Fatto, riletto dal calendario." if done.get("read_back") else "Scritto; la rilettura non lo trova ancora.")
+                elif action == "u":
+                    text = post_undo(ProposalBody(id=proposal_id))["message"]
                 elif action == "m":
                     post_reject(ProposalBody(id=proposal_id))
                     text = "Dimmi cosa cambiare, a voce o per scritto: ti rimando il piano."
@@ -1051,6 +1143,14 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
                 tell(text)
             except RuntimeError:
                 pass
+        if any(message["kind"] == "evening" for message in planned):
+            # D2-080: with the evening check-in, the week review and a new plan when something changed.
+            followup = review_and_replan("È sera: guardiamo i prossimi giorni.")
+            if followup is not None:
+                try:
+                    show_answer(followup)
+                except RuntimeError:
+                    pass
         return len(planned) + len(later)
 
     app.state.tick = tick
@@ -1147,6 +1247,7 @@ if __name__ == "__main__":  # pragma: no cover
     from models import AMSTERDAM
     from notion_client import create_task as notion_create_task
     from notion_client import mark_done as notion_mark_done
+    from notion_client import set_status as notion_set_status
     from notion_client import page_text, query_open_tasks, query_projects
     from notion_client import query_usage, save_usage
     from reader import build_read_tools, parse_pages
@@ -1180,6 +1281,7 @@ if __name__ == "__main__":  # pragma: no cover
         fetch_tasks, fetch_events = demo_sources()
         clock = lambda: datetime.combine(date(2026, 11, 10), datetime.now(AMSTERDAM).time(), tzinfo=AMSTERDAM)
         mark_done = lambda task_id: True  # demo: nothing is written to Notion
+        set_status = lambda task_id, status: True
         settings_path = "data/demo-settings.json"
     else:
         env = load_settings()
@@ -1190,6 +1292,7 @@ if __name__ == "__main__":  # pragma: no cover
         fetch_events = lambda start, end: read_calendars(env["ics_urls"], start, end)
         clock = lambda: datetime.now(AMSTERDAM)
         mark_done = lambda task_id: notion_mark_done(env["notion_token"], task_id)
+        set_status = lambda task_id, status: notion_set_status(env["notion_token"], task_id, status)
         create_task = lambda title, area, deadline, duration: notion_create_task(
             env["notion_token"], env["notion_database_id"], title,
             area=area, deadline=deadline, duration_minutes=duration)
@@ -1412,7 +1515,8 @@ if __name__ == "__main__":  # pragma: no cover
                      delete_event=delete_event, move_event=move_event, create_block=create_block,
                      create_task=create_task, read_tools=read_tools, usage_log=usage_log, life=life,
                      week_focus=week_focus, send_note=send_note, character=character, mood_log=mood_log,
-                     telegram=telegram, caller=caller, memory=memory, mail=mail, fitbit=fitbit)
+                     telegram=telegram, caller=caller, memory=memory, mail=mail, fitbit=fitbit,
+                     set_status=set_status)
     # Started after the app exists: after_refresh uses app.state.tick.
     threading.Thread(target=refresh_forever, args=(live, settings_path), kwargs={"after": after_refresh}, daemon=True).start()
     print(f"Dani dashboard on http://{host}:{port}" + (" (demo data)" if demo else ""))

@@ -163,19 +163,30 @@ def create_task(token, database_id, title, area=None, deadline=None, duration_mi
     return made
 
 
-def mark_done(token, page_id, http=patch_json):
-    """Set Status = Done on one task page, and check Notion really did it.
+STATUSES = ("Not Started", "In Progress", "Waiting", "Done")
+
+
+def set_status(token, page_id, status, http=patch_json):
+    """Set Status on one task page, and check Notion really did it.
 
     The only field sent is Status, so nothing else on the page can change.
-    Notion answers with the updated page: if its Status is not "Done" we raise
-    instead of reporting a success that did not happen (read-back).
+    Notion answers with the updated page: if its Status is not the one asked we
+    raise instead of reporting a success that did not happen (read-back).
+    D2-079 uses it to put a task back the way it was ("Annulla").
     """
-    body = {"properties": {"Status": {"select": {"name": "Done"}}}}
+    if status not in STATUSES:
+        raise ValueError(f"unknown status {status!r}")
+    body = {"properties": {"Status": {"select": {"name": status}}}}
     answer = http(f"{API}/pages/{page_id}", _headers(token), body)
-    status = _select_name((answer.get("properties") or {}).get("Status") or {})
-    if status != "Done":
-        raise RuntimeError(f"Notion did not confirm Status = Done (it says {status!r})")
+    found = _select_name((answer.get("properties") or {}).get("Status") or {})
+    if found != status:
+        raise RuntimeError(f"Notion did not confirm Status = {status} (it says {found!r})")
     return True
+
+
+def mark_done(token, page_id, http=patch_json):
+    """Set Status = Done on one task page, with read-back (see set_status)."""
+    return set_status(token, page_id, "Done", http)
 
 
 # --- D2-056: the rest of the picture (projects and goals, life-plan pages) ----

@@ -1,7 +1,7 @@
 """Every endpoint with fake sources, a fake Notion write and fake models."""
 
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -580,7 +580,7 @@ def test_a_plan_from_the_chat_is_checked_on_the_whole_period_and_written_only_af
         return [december_shift] if start.month == 12 else []
 
     rig.live.fetch_events = fetch
-    plan = json.dumps({"blocks": [
+    plan = json.dumps({"reasoning": "Chief, prima Betsy:\nla consegna è il 1 feb.", "blocks": [
         {"title": "Betsy · BT-003", "start": "2026-12-01T10:00", "end": "2026-12-01T12:00", "why": "consegna 1 feb"},
         {"title": "Lettura", "start": "2026-12-02T15:30", "end": "2026-12-02T16:30"}]})
     chat = ScriptedChat([("Ecco dicembre.", [("propose_plan", plan)])])
@@ -592,10 +592,12 @@ def test_a_plan_from_the_chat_is_checked_on_the_whole_period_and_written_only_af
     plan = body["plan"]
     assert [b["title"] for b in plan["blocks"]] == ["Betsy · BT-003", "Lettura"]
     assert plan["blocks"][1]["warnings"] == ["finisce dopo le 16:00 (giorno di turno)"]
-    assert plan["fine"] is False and body["reply"].startswith("⚠️ Attenta: 1 blocco ha un problema")
+    # D2-074: her reasoning first, whole, then the code's verdict.
+    assert plan["fine"] is False
+    assert body["reply"].startswith("Chief, prima Betsy:\nla consegna è il 1 feb.\n\n⚠️ Attenta: 1 blocco ha un problema")
     # One message, day by day, her shift in it next to the new block.
     assert "Mer 2/12\n15:30–16:30 🆕 Lettura\n   ⚠ finisce dopo le 16:00 (giorno di turno)\n17:00–23:00 Turno" in body["reply"]
-    assert body["reply"].endswith("Ecco dicembre.")
+    assert "Ecco dicembre." not in body["reply"]  # the tool's reasoning wins over the side text
     assert "proposals" not in body and created == []  # a proposal writes nothing
     done = http.post("/api/confirm", json={"id": plan["id"]}).json()
     assert done["ok"] is True and done["created"] == 2  # one yes, every block
@@ -615,6 +617,20 @@ def test_a_broken_plan_from_the_model_writes_nothing(tmp_path):
     body = TestClient(app).post("/api/chat", json={"message": "pianifica", "history": []}).json()
     assert body["reply"].startswith("Non posso proporre questo piano") and "plan" not in body
     assert created == []
+
+
+def test_a_plan_without_a_reason_is_refused_and_writes_nothing(tmp_path):
+    from test_chat import ScriptedChat
+
+    rig = Rig(tmp_path)
+    created = []
+    plan = json.dumps({"blocks": [{"title": "A", "start": "2026-12-01T10:00", "end": "2026-12-01T11:00"}]})
+    chat = ScriptedChat([("", [("propose_plan", plan)])])
+    app = create_app(rig.live, rig.done.append, chat, None, None, rig.path, web_dir=None,
+                     create_block=lambda title, start, end: created.append(title) or "x")
+    body = TestClient(app).post("/api/chat", json={"message": "pianifica", "history": []}).json()
+    assert body["reply"] == "Non posso proporre questo piano: il piano non spiega il perché (manca il ragionamento)."
+    assert "plan" not in body and created == []
 
 
 # --- D2-060: the week's focus -----------------------------------------------------
@@ -650,8 +666,8 @@ def test_briefing_is_shown_and_sent_once_per_day_behind_the_pin(tmp_path):
     pin = {"X-Dani-Pin": "1234"}
     assert http.post("/api/briefing/send").status_code == 401  # the schedule needs the PIN too
     shown = http.get("/api/briefing", headers=pin).json()
-    assert shown["title"] == "Buongiorno July · martedì 10 novembre" and shown["channel"] is True
-    assert "Lezione MA-AAI" in shown["text"] and shown["text"].endswith("July, oggi come stai?")
+    assert shown["title"] == "Buongiorno Giulia · martedì 10 novembre" and shown["channel"] is True
+    assert "09:00 Lezione MA-AAI" in shown["text"]
     assert http.post("/api/briefing/send", headers=pin).json()["sent"] is True
     assert http.post("/api/briefing/send", headers=pin).json() == {"sent": False, "reason": "già inviato oggi"}
     assert http.post("/api/briefing/send?force=true", headers=pin).json()["sent"] is True
@@ -741,7 +757,7 @@ def test_forecast_is_served_put_in_the_chat_prompt_and_at_risk_lines_reach_the_b
     assert body["rows"][0]["status"] == "a rischio" and body["error"] is None
     http.post("/api/chat", json={"message": "come sono messa?", "history": []})
     assert "Forecast of her deadlines" in chat.seen["messages"][0]["content"]
-    assert "Attenzione: Entro il 2026-11-10" in http.get("/api/briefing").json()["text"]
+    assert "Attenzione" not in http.get("/api/briefing").json()["text"]  # D2-078: risks live in the dashboard
 
 
 def test_a_tap_on_the_briefing_opens_the_morning_call(tmp_path):
@@ -874,7 +890,7 @@ def test_with_telegram_the_briefing_and_the_wake_up_go_there(tmp_path):
     http = TestClient(create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None, telegram=tg))
     body = http.post("/api/briefing/send").json()
     assert body["sent"] is True and body["scheduled"] == 0  # the clock sends the reminders, not ntfy
-    assert tg.sent[0][0].startswith("Buongiorno July")
+    assert tg.sent[0][0].startswith("Buongiorno Giulia")
     http.post("/api/wake", json={"event": "snoozed"})
     assert "sveglia" in tg.sent[-1][0]
     assert http.get("/healthz").json() == {"ok": True}
@@ -1006,7 +1022,7 @@ def test_reminders_have_done_and_snooze_buttons_and_her_reaction_is_recorded(tmp
     assert http.get("/api/memory/summary").json()["enabled"] is True
 
 
-def test_the_briefing_has_the_mail_and_last_nights_sleep_and_a_short_night_reaches_the_chat(tmp_path):
+def test_mail_and_sleep_stay_out_of_the_morning_message_and_a_short_night_reaches_the_chat(tmp_path):
     from mail_client import parse_message
     from test_mail_client import raw
 
@@ -1021,11 +1037,10 @@ def test_the_briefing_has_the_mail_and_last_nights_sleep_and_a_short_night_reach
     http = TestClient(create_app(rig.live, rig.done.append, chat, None, None, rig.path, web_dir=None,
                                  memory=memory, mail=mail, fitbit=FakeFitbit()))
     text = http.get("/api/briefing").json()["text"]
-    assert "Stanotte hai dormito 5.2 ore (Fitbit)." in text and "• Gianluca: Sito" in text
-    assert text.splitlines()[-1] == "E tu, July, oggi come stai?"  # the extra lines come before the closing
-    assert ("sleep_hours", 5.2, "fitbit") in memory.measures
+    assert "Fitbit" not in text and "Gianluca" not in text  # D2-078: the morning message is only the day
     http.post("/api/chat", json={"message": "cosa faccio oggi?", "history": []})
     assert "A short night" in chat.seen["messages"][0]["content"]
+    assert ("sleep_hours", 5.2, "fitbit") in memory.measures
 
 
 def test_fitbit_connect_needs_the_pin_and_a_valid_state(tmp_path):
@@ -1057,3 +1072,177 @@ def test_a_broken_memory_never_stops_dani(tmp_path):
     http = TestClient(create_app(rig.live, rig.done.append, FakeChat("Eccomi."), None, None, rig.path,
                                  web_dir=None, memory=Broken()))
     assert http.post("/api/chat", json={"message": "ciao", "history": []}).json()["reply"] == "Eccomi."
+
+
+# --- D2-079: "ho finito X" marks the tasks Done, with Annulla ------------------------
+
+
+def _done_app(tmp_path, rounds, telegram=None):
+    from test_chat import ScriptedChat
+
+    rig, statuses = Rig(tmp_path), []
+    chat = ScriptedChat(rounds)
+    app = create_app(rig.live, rig.done.append, chat, None, None, rig.path, web_dir=None, telegram=telegram,
+                     set_status=lambda task_id, status: statuses.append((task_id, status)))
+    return rig, statuses, chat, TestClient(app)
+
+
+def test_her_words_mark_the_named_tasks_done_and_annulla_puts_them_back(tmp_path):
+    rig, statuses, chat, http = _done_app(tmp_path, [("Brava.", [("mark_done", '{"tasks": ["t1"]}')])])
+    first = rig.http.get("/api/state").json()["tasks"][0]
+    body = http.post("/api/chat", json={"message": "ho chiuso la teoria", "history": []}).json()
+    assert any(tool["function"]["name"] == "mark_done" for tool in chat.requests[0]["tools"])
+    assert "- t1: " in chat.requests[0]["messages"][0]["content"]
+    assert rig.done == [first["id"]]  # written at once, no Conferma (her decision b)
+    assert body["reply"] == f"Brava.\n\nSegnato come fatto in Notion:\n• {first['title']}"
+    undone = http.post("/api/undo", json={"id": body["undo"]["id"]}).json()
+    assert undone == {"ok": True, "message": "Annullato: i task sono tornati com'erano."}
+    assert statuses == [(first["id"], first["status"])]
+    assert http.post("/api/undo", json={"id": body["undo"]["id"]}).status_code == 404  # once
+
+
+def test_a_reference_that_is_not_an_open_task_marks_nothing(tmp_path):
+    rig, statuses, _, http = _done_app(tmp_path, [("", [("mark_done", '{"tasks": ["t99"]}')])])
+    body = http.post("/api/chat", json={"message": "ho finito tutto", "history": []}).json()
+    assert body["reply"] == "Non ho segnato niente: non trovo il task 't99' tra quelli aperti."
+    assert rig.done == [] and "undo" not in body
+
+
+def test_a_failed_write_is_named_and_nothing_to_undo_when_all_fail(tmp_path):
+    from test_chat import ScriptedChat
+
+    def refuse(task_id):
+        raise RuntimeError("Notion did not confirm")
+
+    rig = Rig(tmp_path)
+    chat = ScriptedChat([("", [("mark_done", '{"tasks": ["t1"]}')])])
+    http = TestClient(create_app(rig.live, refuse, chat, None, None, rig.path, web_dir=None,
+                                 set_status=lambda *a: True))
+    body = http.post("/api/chat", json={"message": "fatto", "history": []}).json()
+    assert body["reply"] == "Non sono riuscita a segnare niente in Notion." and "undo" not in body
+
+
+def test_without_set_status_the_chat_cannot_mark_tasks(tmp_path):
+    from test_chat import ScriptedChat
+
+    rig = Rig(tmp_path)
+    chat = ScriptedChat([("Ok.", [])])
+    http = TestClient(create_app(rig.live, rig.done.append, chat, None, None, rig.path, web_dir=None,
+                                 create_task=lambda *a: None))
+    http.post("/api/chat", json={"message": "ho finito", "history": []})
+    assert all(tool["function"]["name"] != "mark_done" for tool in chat.requests[0]["tools"])
+
+
+def test_on_telegram_the_answer_has_annulla_and_the_button_undoes(tmp_path):
+    tg = FakeTelegram()
+    rig, statuses, _, http = _done_app(tmp_path, [("", [("mark_done", '{"tasks": ["t1"]}')])], telegram=tg)
+    _post(http, {"message": {"chat": {"id": 42}, "text": "ho chiuso G00"}})
+    text, buttons = tg.sent[-1]
+    assert text.startswith("Segnato come fatto in Notion:") and buttons[0][0] == "Annulla"
+    _post(http, {"callback_query": {"id": "q", "data": buttons[0][1], "message": {"chat": {"id": 42}}}})
+    assert len(statuses) == 1 and tg.answers[-1] == "Annullato: i task sono tornati com'erano."
+
+
+# --- D2-080: the week review after "ho finito" and in the evening ---------------------
+
+
+def _review_rig(tmp_path, rounds, telegram=None):
+    """Her case in small: G00 is closed now, an old G00 block sits on Thursday 12, G02 is due without a block."""
+    from models import Task
+    from test_chat import ScriptedChat
+
+    tasks = [Task(id="g00", title="Betsy · G00 Foundations", status="In Progress", deadline=NOW.date()),
+             Task(id="g02", title="Betsy · G02 MCP + RAG", status="Not Started",
+                  deadline=(NOW + timedelta(days=5)).date())]
+    old = Event(calendar="studio", title="Betsy · G00 · ripasso",
+                start=datetime(2026, 11, 12, 10, 0, tzinfo=AMSTERDAM), end=datetime(2026, 11, 12, 12, 0, tzinfo=AMSTERDAM))
+    calendar = [old]
+    live = Live(lambda: list(tasks), lambda start, end: [e for e in calendar if start <= e.start.date() < end],
+                lambda *a: {"ok": False, "reason": "no model", "priority": None}, clock=lambda: NOW)
+    live.refresh("all")
+    created, deleted, chat = [], [], ScriptedChat(rounds)
+
+    def mark(task_id):
+        tasks[:] = [t for t in tasks if t.id != task_id]
+
+    def delete(event):
+        deleted.append(event.title)
+        calendar.remove(event)
+
+    app = create_app(live, mark, chat, None, None, str(tmp_path / "s.json"), web_dir=None, telegram=telegram,
+                     set_status=lambda *a: True, create_block=lambda title, start, end: created.append(title) or "id",
+                     delete_event=delete)
+    return TestClient(app), app, chat, created, deleted
+
+
+PLAN_OVER_THE_OLD_BLOCK = json.dumps({"reasoning": "Chief, G00 è chiusa: giovedì passa a G02, scade il 15.",
+                                      "blocks": [{"title": "Betsy · G02", "start": "2026-11-12T10:00",
+                                                  "end": "2026-11-12T12:00"}]})
+
+
+def test_after_ho_finito_dani_reviews_the_week_and_proposes_it_with_the_old_blocks_removed(tmp_path):
+    http, _, chat, created, deleted = _review_rig(tmp_path, [
+        ("", [("mark_done", '{"tasks": ["t1"]}')]),
+        ("", [("propose_plan", PLAN_OVER_THE_OLD_BLOCK)])])
+    body = http.post("/api/chat", json={"message": "ho chiuso G00", "history": []}).json()
+    asked = chat.requests[1]["messages"][-1]["content"]
+    assert asked.startswith("Ho appena segnato come fatti: Betsy · G00 Foundations.")
+    assert "Blocchi vecchi (il loro task non è più aperto): Betsy · G00 · ripasso (gio 12/11)." in asked
+    assert "Betsy · G02 MCP + RAG (scade 15/11)" in asked
+    followup = body["followup"]
+    assert followup["reply"].startswith("Chief, G00 è chiusa: giovedì passa a G02, scade il 15.\n\n"
+                                        "Tolgo i blocchi vecchi: Betsy · G00 · ripasso (Gio 12/11).")
+    assert followup["plan"]["blocks"][0]["warnings"] == []  # the old block's time is free for the plan
+    assert created == [] and deleted == []  # nothing before her yes
+    done = http.post("/api/confirm", json={"id": followup["plan"]["id"]}).json()
+    assert created == ["Betsy · G02"] and deleted == ["Betsy · G00 · ripasso"]
+    assert done["message"].endswith("; tolti 1 blocchi vecchi.")
+
+
+def test_when_nothing_changed_there_is_no_second_plan(tmp_path):
+    from models import Task
+    from test_chat import ScriptedChat
+
+    rig = Rig(tmp_path)
+    rig.live.fetch_tasks = lambda: [Task(id="x", title="Senza scadenza", status="Not Started")]
+    rig.live.refresh("notion")
+    rig.live.events, rig.live.later_events = [], []
+    chat = ScriptedChat([("", [("mark_done", '{"tasks": ["t1"]}')])])
+    http = TestClient(create_app(rig.live, rig.done.append, chat, None, None, rig.path, web_dir=None,
+                                 set_status=lambda *a: True, create_block=lambda *a: "id"))
+    rig.live.fetch_events = lambda start, end: [Event(calendar="studio", title=f"Blocco {d}",
+                                                      start=datetime(2026, 11, d, 10, tzinfo=AMSTERDAM),
+                                                      end=datetime(2026, 11, d, 11, tzinfo=AMSTERDAM))
+                                                for d in range(11, 18)]
+    rig.live.refresh("calendar")
+    body = http.post("/api/chat", json={"message": "fatto", "history": []}).json()
+    assert "followup" not in body and len(chat.requests) == 1
+
+
+def test_on_telegram_the_new_week_follows_the_annulla_message(tmp_path):
+    tg = FakeTelegram()
+    http, _, _, _, _ = _review_rig(tmp_path, [("", [("mark_done", '{"tasks": ["t1"]}')]),
+                                              ("", [("propose_plan", PLAN_OVER_THE_OLD_BLOCK)])], telegram=tg)
+    _post(http, {"message": {"chat": {"id": 42}, "text": "ho chiuso G00"}})
+    assert [buttons[0][0] for _, buttons in tg.sent[-2:]] == ["Annulla", "Conferma tutto"]
+    assert "Tolgo i blocchi vecchi" in tg.sent[-1][0]
+
+
+def test_the_evening_check_in_brings_the_week_review(tmp_path):
+    tg = FakeTelegram()
+    _, app, chat, _, _ = _review_rig(tmp_path, [("", [("propose_plan", PLAN_OVER_THE_OLD_BLOCK)])], telegram=tg)
+    app.state.tick(NOW.replace(hour=21, minute=0, second=30))
+    assert chat.requests[0]["messages"][-1]["content"].startswith("È sera: guardiamo i prossimi giorni.")
+    assert tg.sent[-1][1][0][0] == "Conferma tutto"
+
+
+def test_the_home_mail_comes_in_reading_order_with_its_reason(tmp_path):
+    from mail_client import parse_message
+    from test_mail_client import raw
+
+    rig = Rig(tmp_path)
+    mail = lambda since: [parse_message(raw("Shop <s@shop.it>", "Sconti")) | {"newsletter": True},
+                          parse_message(raw("Gianluca <g@bar.it>", "Re: Sito"))]
+    http = TestClient(create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None, mail=mail))
+    messages = http.get("/api/state").json()["mail"]["messages"]
+    assert [(m["subject"], m["why"]) for m in messages] == [("Re: Sito", "risposta"), ("Sconti", "newsletter")]
