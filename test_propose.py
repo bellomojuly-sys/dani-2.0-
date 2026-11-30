@@ -236,3 +236,22 @@ def test_blocks_of_the_same_plan_cannot_overlap_and_a_day_over_seven_hours_is_fl
 def test_a_broken_plan_is_refused(plan, message):
     with pytest.raises(ValueError, match=message):
         build_plan_proposals(plan, [], _ids())
+
+
+# --- D2-082: a plan block before 09:30 starts at 09:30 when it can -----------------------
+
+
+def test_a_long_block_before_0930_is_cut_to_start_at_0930_without_a_warning():
+    from propose import build_plan_proposals
+
+    made = build_plan_proposals({"blocks": [{"title": "G01", "start": "2026-12-04T09:00", "end": "2026-12-04T12:00"}]},
+                                [], lambda: "b1")
+    assert f"{made[0].start:%H:%M}–{made[0].end:%H:%M}" == "09:30–12:00" and made[0].warnings == []
+
+
+def test_a_block_too_short_to_cut_keeps_its_time_and_the_warning():
+    from propose import build_plan_proposals
+
+    made = build_plan_proposals({"blocks": [{"title": "Mail", "start": "2026-12-04T09:00", "end": "2026-12-04T09:45"}]},
+                                [], lambda: "b1")
+    assert f"{made[0].start:%H:%M}" == "09:00" and made[0].warnings == ["inizia prima delle 09:30"]

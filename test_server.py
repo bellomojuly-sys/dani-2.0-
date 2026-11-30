@@ -1146,7 +1146,7 @@ def test_on_telegram_the_answer_has_annulla_and_the_button_undoes(tmp_path):
 # --- D2-080: the week review after "ho finito" and in the evening ---------------------
 
 
-def _review_rig(tmp_path, rounds, telegram=None):
+def _review_rig(tmp_path, rounds, telegram=None, g00_closed=False):
     """Her case in small: G00 is closed now, an old G00 block sits on Thursday 12, G02 is due without a block."""
     from models import Task
     from test_chat import ScriptedChat
@@ -1154,6 +1154,8 @@ def _review_rig(tmp_path, rounds, telegram=None):
     tasks = [Task(id="g00", title="Betsy · G00 Foundations", status="In Progress", deadline=NOW.date()),
              Task(id="g02", title="Betsy · G02 MCP + RAG", status="Not Started",
                   deadline=(NOW + timedelta(days=5)).date())]
+    if g00_closed:
+        tasks = tasks[1:]
     old = Event(calendar="studio", title="Betsy · G00 · ripasso",
                 start=datetime(2026, 11, 12, 10, 0, tzinfo=AMSTERDAM), end=datetime(2026, 11, 12, 12, 0, tzinfo=AMSTERDAM))
     calendar = [old]
@@ -1246,3 +1248,31 @@ def test_the_home_mail_comes_in_reading_order_with_its_reason(tmp_path):
     http = TestClient(create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None, mail=mail))
     messages = http.get("/api/state").json()["mail"]["messages"]
     assert [(m["subject"], m["why"]) for m in messages] == [("Re: Sito", "risposta"), ("Sconti", "newsletter")]
+
+
+# --- D2-082: "ripianificami" is a whole plan, and every plan sees the week review ------
+
+
+def test_a_plan_she_asks_for_sees_the_review_and_removes_the_old_blocks(tmp_path):
+    http, _, chat, created, deleted = _review_rig(tmp_path, [("", [("propose_plan", PLAN_OVER_THE_OLD_BLOCK)])],
+                                                  g00_closed=True)
+    body = http.post("/api/chat", json={"message": "ripianificami la settimana", "history": []}).json()
+    system = chat.requests[0]["messages"][0]["content"]
+    assert "Week review by code" in system and "Betsy · G00 · ripasso (gio 12/11)" in system
+    assert [old["title"] for old in body["plan"]["remove"]] == ["Betsy · G00 · ripasso"]
+    assert body["plan"]["blocks"][0]["warnings"] == []
+    http.post("/api/confirm", json={"id": body["plan"]["id"]})
+    assert created == ["Betsy · G02"] and deleted == ["Betsy · G00 · ripasso"]
+
+
+def test_a_request_to_plan_offers_only_the_plan_and_the_reads(tmp_path):
+    from server import asks_for_a_plan
+
+    assert asks_for_a_plan("Ripianificami il resto della settimana.") and asks_for_a_plan("organizzami domani")
+    assert asks_for_a_plan("Pianifica dicembre") and not asks_for_a_plan("sposta la call di domani alle 16")
+    http, _, chat, _, _ = _review_rig(tmp_path, [("", [("propose_plan", PLAN_OVER_THE_OLD_BLOCK)]),
+                                                 ("Ok.", [])])
+    http.post("/api/chat", json={"message": "Ripianificami la settimana", "history": []})
+    assert [tool["function"]["name"] for tool in chat.requests[0]["tools"]] == ["propose_plan"]
+    http.post("/api/chat", json={"message": "ho chiuso G02", "history": []})
+    assert "mark_done" in [tool["function"]["name"] for tool in chat.requests[1]["tools"]]  # other messages: all tools
