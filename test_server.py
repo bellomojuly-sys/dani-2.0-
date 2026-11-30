@@ -580,7 +580,7 @@ def test_a_plan_from_the_chat_is_checked_on_the_whole_period_and_written_only_af
         return [december_shift] if start.month == 12 else []
 
     rig.live.fetch_events = fetch
-    plan = json.dumps({"blocks": [
+    plan = json.dumps({"reasoning": "Chief, prima Betsy:\nla consegna è il 1 feb.", "blocks": [
         {"title": "Betsy · BT-003", "start": "2026-12-01T10:00", "end": "2026-12-01T12:00", "why": "consegna 1 feb"},
         {"title": "Lettura", "start": "2026-12-02T15:30", "end": "2026-12-02T16:30"}]})
     chat = ScriptedChat([("Ecco dicembre.", [("propose_plan", plan)])])
@@ -592,10 +592,12 @@ def test_a_plan_from_the_chat_is_checked_on_the_whole_period_and_written_only_af
     plan = body["plan"]
     assert [b["title"] for b in plan["blocks"]] == ["Betsy · BT-003", "Lettura"]
     assert plan["blocks"][1]["warnings"] == ["finisce dopo le 16:00 (giorno di turno)"]
-    assert plan["fine"] is False and body["reply"].startswith("⚠️ Attenta: 1 blocco ha un problema")
+    # D2-074: her reasoning first, whole, then the code's verdict.
+    assert plan["fine"] is False
+    assert body["reply"].startswith("Chief, prima Betsy:\nla consegna è il 1 feb.\n\n⚠️ Attenta: 1 blocco ha un problema")
     # One message, day by day, her shift in it next to the new block.
     assert "Mer 2/12\n15:30–16:30 🆕 Lettura\n   ⚠ finisce dopo le 16:00 (giorno di turno)\n17:00–23:00 Turno" in body["reply"]
-    assert body["reply"].endswith("Ecco dicembre.")
+    assert "Ecco dicembre." not in body["reply"]  # the tool's reasoning wins over the side text
     assert "proposals" not in body and created == []  # a proposal writes nothing
     done = http.post("/api/confirm", json={"id": plan["id"]}).json()
     assert done["ok"] is True and done["created"] == 2  # one yes, every block
@@ -615,6 +617,20 @@ def test_a_broken_plan_from_the_model_writes_nothing(tmp_path):
     body = TestClient(app).post("/api/chat", json={"message": "pianifica", "history": []}).json()
     assert body["reply"].startswith("Non posso proporre questo piano") and "plan" not in body
     assert created == []
+
+
+def test_a_plan_without_a_reason_is_refused_and_writes_nothing(tmp_path):
+    from test_chat import ScriptedChat
+
+    rig = Rig(tmp_path)
+    created = []
+    plan = json.dumps({"blocks": [{"title": "A", "start": "2026-12-01T10:00", "end": "2026-12-01T11:00"}]})
+    chat = ScriptedChat([("", [("propose_plan", plan)])])
+    app = create_app(rig.live, rig.done.append, chat, None, None, rig.path, web_dir=None,
+                     create_block=lambda title, start, end: created.append(title) or "x")
+    body = TestClient(app).post("/api/chat", json={"message": "pianifica", "history": []}).json()
+    assert body["reply"] == "Non posso proporre questo piano: il piano non spiega il perché (manca il ragionamento)."
+    assert "plan" not in body and created == []
 
 
 # --- D2-060: the week's focus -----------------------------------------------------

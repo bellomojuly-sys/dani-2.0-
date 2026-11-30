@@ -1,9 +1,13 @@
-"""D2-071: the plan as one message, with a verdict computed by code."""
+"""D2-071: the plan as one message, with a verdict computed by code.
+D2-074: the reasoning comes first, whole."""
 
 from datetime import datetime
 
+import pytest
+
 from models import AMSTERDAM, Event
-from plan_message import MESSAGE_CHARS, describe_plan, short_title, verdict
+from plan_message import (CUT_DAYS, MESSAGE_CHARS, REASONING_CHARS, describe_plan, plan_reasoning,
+                          short_title, verdict)
 from propose import BlockProposal
 
 
@@ -57,7 +61,7 @@ def test_short_title_cuts_long_titles_and_keeps_short_ones():
     assert len(long) == 32 and long.endswith("…")
 
 
-def test_the_message_lists_every_day_with_her_events_and_the_new_blocks_in_time_order():
+def test_the_message_starts_with_the_reasoning_then_the_verdict_then_every_day_in_time_order():
     events = [
         Event(calendar="lavoro", title="Turno", start=at(2, 17), end=at(2, 23)),
         Event(calendar="personale", title="Palestra", start=at(2, 8), end=at(2, 9)),
@@ -65,16 +69,52 @@ def test_the_message_lists_every_day_with_her_events_and_the_new_blocks_in_time_
         Event(calendar="personale", title="Dentista", start=at(5, 9), end=at(5, 10)),  # a day without blocks
     ]
     blocks = [block("Lettura", 2, 14, 15, ["finisce dopo le 16:00"]), block("Betsy", 1, 10, 12)]
-    text = describe_plan(blocks, events, "✅ ok", note="Ecco  la settimana.")
+    text = describe_plan(blocks, events, "✅ ok", "Chief, focus AMEXIO.\nBetsy martedì.")
     assert text == (
+        "Chief, focus AMEXIO.\nBetsy martedì.\n\n"
         "✅ ok\n\n"
         "Mar 1/12\n10:00–12:00 🆕 Betsy\n\n"
         "Mer 2/12\ntutto il giorno · Compleanno mamma\n08:00–09:00 Palestra\n14:00–15:00 🆕 Lettura\n"
-        "   ⚠ finisce dopo le 16:00\n17:00–23:00 Turno\n\n"
-        "Ecco la settimana.")
+        "   ⚠ finisce dopo le 16:00\n17:00–23:00 Turno")
 
 
-def test_a_very_long_plan_is_cut_under_the_telegram_limit():
+def test_without_a_reasoning_the_message_starts_with_the_verdict():
+    assert describe_plan([block("Betsy", 1, 10, 12)], [], "✅ ok") == "✅ ok\n\nMar 1/12\n10:00–12:00 🆕 Betsy"
+
+
+def test_the_reasoning_keeps_its_lines_and_squeezes_spaces_and_blank_runs():
+    raw = "  Chief,   tre cose.\n\n\n\n- AMEXIO prima\n- Betsy   martedì  \n"
+    assert plan_reasoning({"reasoning": raw}) == "Chief, tre cose.\n\n- AMEXIO prima\n- Betsy martedì"
+
+
+def test_without_the_reasoning_field_the_models_text_is_used():
+    assert plan_reasoning({"blocks": []}, "Ecco perché.") == "Ecco perché."
+    assert plan_reasoning({"reasoning": "   "}, "Ecco perché.") == "Ecco perché."
+
+
+@pytest.mark.parametrize("arguments, text", [({"blocks": []}, ""), ({"reasoning": " \n "}, None), ("not a dict", "  ")])
+def test_a_plan_without_any_reason_is_refused(arguments, text):
+    with pytest.raises(ValueError, match="perché"):
+        plan_reasoning(arguments, text)
+
+
+def test_an_endless_reasoning_is_cut():
+    reasoning = plan_reasoning({"reasoning": "parola " * 1000})
+    assert len(reasoning) == REASONING_CHARS and reasoning.endswith("…")
+
+
+def test_a_very_long_plan_keeps_the_whole_reasoning_and_cuts_the_days_under_the_telegram_limit():
     blocks = [block("x" * 30 + str(i), 1 + i % 28, 10, 11, ["un avviso lungo " * 5]) for i in range(60)]
-    text = describe_plan(blocks, [], "v")
-    assert len(text) == MESSAGE_CHARS and text.endswith("…")
+    reasoning = "Chief, " + "focus su AMEXIO. " * 100
+    text = describe_plan(blocks, [], "v", reasoning.strip())
+    assert len(text) <= MESSAGE_CHARS
+    assert text.startswith(reasoning.strip() + "\n\nv\n\nMar 1/12")
+    assert text.endswith("\n\n" + CUT_DAYS)
+
+
+def test_the_tool_asks_the_model_for_its_reasoning_before_the_blocks():
+    from propose import PROPOSE_PLAN_SCHEMA
+
+    parameters = PROPOSE_PLAN_SCHEMA["function"]["parameters"]
+    assert parameters["required"] == ["reasoning", "blocks"]
+    assert "what slips" in parameters["properties"]["reasoning"]["description"]

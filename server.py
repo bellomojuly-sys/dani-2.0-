@@ -32,7 +32,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from delete_events import PROPOSE_DELETE_SCHEMA, DeleteProposal, build_delete_proposal, describe_delete
-from plan_message import PlanProposal, describe_plan, verdict
+from plan_message import PlanProposal, describe_plan, plan_reasoning, verdict
 from propose import (
     PROPOSE_MOVE_SCHEMA,
     PROPOSE_TASK_SCHEMA,
@@ -456,6 +456,7 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
         if turn.get("plan") is not None:
             # A plan: read the whole period, check every block, show them. Nothing is written here.
             try:
+                reasoning = plan_reasoning(turn["plan"], turn["text"])  # D2-074: no plan without its why
                 days = sorted(datetime.fromisoformat(str(block["start"])[:16]).date()
                               for block in turn["plan"].get("blocks", []))
                 period = live.fetch_events(days[0], days[-1] + timedelta(days=1)) if days else []
@@ -472,7 +473,7 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
             fine, line = verdict(made, rows["rows"], rows["error"])
             plan = PlanProposal(id=uuid.uuid4().hex[:8], blocks=made, fine=fine, verdict=line)
             proposals[plan.id] = plan
-            text = describe_plan(made, period, line, note=turn["text"] or "")
+            text = describe_plan(made, period, line, reasoning)
             return {"reply": text, "plan": plan.model_dump(mode="json"), "reads": turn["reads"]}
         if turn["task"] is not None:
             # The model asked for a new task: check it in code and show it. Nothing is written here.

@@ -63,7 +63,7 @@ rewritten on this model after F5 and the pending quizzes.
 | Field | Value |
 |---|---|
 | Done | D2-001 to D2-023, D2-051 (7 Oct–11 Nov 2026). Gates M01, M02, M03 passed in code |
-| **Active** | **Dani V1** — set-up from my phone (`docs/SETUP.md`, Twilio included), then `docs/TEST-GUIDA.md`. Still to build: context and memory gap analysis, M10 evaluation set (DeepSeek). Since 25 Nov `main` holds all of V1 and Render deploys `main` |
+| **Active** | **Dani V1** — set-up from my phone (`docs/SETUP.md`, Twilio included), then `docs/TEST-GUIDA.md`. Now: D2-074 to D2-077 (Dani plans like a planner, with DeepSeek). Still to build: context and memory gap analysis, M10 evaluation set (DeepSeek). Since 25 Nov `main` holds all of V1 and Render deploys `main` |
 | Then | V1 closes with D2-055. Next: M17 — Dani plans my whole life (D2-056 to D2-061) |
 | After the demo | Walk-throughs of the 🟡 rows (suspended 11 Nov, my decision), D2-038 (secrets on Render), D2-024a (secret guard) |
 | Target | Gate M09, the app demo, by Friday 13 November |
@@ -316,6 +316,15 @@ answers in "Dani — chi è Dani".
 
 **D2-073 (26 Nov, her request): Dani can delete events — after her yes.** New tool `propose_delete` (`delete_events.py`): the model names the events by their reference (up to 10 at once, e.g. "cancella i blocchi di domani"); code refuses shifts, lessons and every calendar she has not marked as tickable, and events read only through iCal; one proposal lists them; "Cancella" deletes each one (single occurrence, no notifications), an event already gone counts as done, a failure keeps only the ones not deleted yet; read back. Telegram: Cancella / Annulla under the list. Limit: the model sees references only for this week's events. Status: 🟡 built 26 Nov.
 
+**Dani plans like a planner, with DeepSeek (30 Nov, her request).** On 29 Nov she said Dani on Telegram does not understand her and does not organise the week with a logic. A comparison on her real data of 29 Nov (same prompt, deepseek-flash, three runs) showed that the model already reasons the way she wants — what was not closed, where to focus and why (the AMEXIO review on 14 Dec), what slips and by how much — but the code throws that reasoning away: on a plan the message is written by `describe_plan`, with the model's words cut to 300 characters on one line at the bottom; Telegram shows Markdown as raw asterisks; the model sees only the first 20 tasks, without status or estimate, and only 7 days. Her choice: keep DeepSeek and fix these, one microphase each.
+
+| ID | Build | Visible output | Verify | Status |
+|---|---|---|---|---|
+| D2-074 | `propose_plan` has a required `reasoning` (what is behind, where to focus and why, what slips and by how much); the plan message starts with it, whole, then the code's verdict, then the days; when the message is too long the day list is cut, never the reasoning | A plan that says why first | Tests: the reasoning comes first with its lines kept; a plan without reasoning and without text is refused; a long plan keeps the whole reasoning under the Telegram limit | 🟡 30 Nov — built, 563 tests green; real check: a plan on Telegram |
+| D2-075 | Telegram gets clean text: Markdown marks (`**`, `__`, `` ` ``, `#` titles) are removed before sending, lists kept | No more asterisks on Telegram | Tests: bold, code and titles become plain text; a list and a time like 9:30 stay | ⬜ |
+| D2-076 | The model sees all her open tasks (status, estimate, deadline) and the week after the shown one as plain lines | Dani knows everything that is open | Tests: 27 tasks all in the prompt with "in corso" and the estimate; the second week's events listed without references | ⬜ |
+| D2-077 | Her real case as an evaluation: the 29 Nov snapshot (`fixtures/replan-2026-11-29.json`) and `python3 evals.py --replan` asks the real model "questa settimana non ho chiuso alcuni task, ripianificameli" and checks by code: a reasoning that names the AMEXIO review, no block on Sunday, after 16:00 on a shift day or over a lesson; the planning rule rewritten from what the runs show | Her real question passes | Fake model: each check fails for the right reason. Real: three runs of deepseek-flash, results in the Decision Log | ⬜ |
+
 **A real phone call** (not a notification) — now D2-070, see above needs a paid service (ntfy Pro
 calls or Twilio) and a new credential: ask-first, not built until I say yes.
 
@@ -473,3 +482,4 @@ Stop and ask me (and propose a Decision Log) if a change:
 | 2026-11-26 | Proposed (her request): the model groups the mail once a day with the morning briefing and proposes actions (preview → yes); after the V1 set-up |
 | 2026-11-26 | Built the same day, her request (D2-071, D2-072): the plan as one day-by-day message with all her events, a verdict computed by code ("tranquilla, riesci a fare tutto") and one "Conferma tutto" instead of one Conferma per block; a clearer calendar (short titles, contrasting background), then revised: a Google-Calendar-like grid inside the app (option B) |
 | 2026-11-26 | D2-073 on her request: the chat may propose to delete events (`propose_delete`), deleted only after her "Cancella"; fixed calendars refused |
+| 2026-11-30 | New rows D2-074 to D2-077 on her request, after the 29 Nov model comparison on her real data: the plan's reasoning first and whole, clean text on Telegram, all open tasks and two weeks in the prompt, her real replanning question as an evaluation. Model unchanged (DeepSeek), her choice |
