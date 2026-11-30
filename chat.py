@@ -65,14 +65,18 @@ NO_WRITE_RULE = (
 
 
 PLAN_RULE = (
-    "To plan a period (a day, a week, a month), work top-down like her own planner: "
-    "1) start from her goals and active projects (her life page above, read_projects) and the deadlines "
-    "(read_tasks); 2) read the calendar of the whole period (read_calendar); 3) for a month, say first the "
-    "month's goals per area and project (AMEXIO, Betsy, Dani, job search, MG), then what each week is for; "
-    "for a week or a day, go straight to the blocks; 4) follow her planning rules; lessons, shifts and "
-    "appointments never move; 5) plan her free time too and invest it (reading, courses, ICT study, gym, "
-    "personal projects), but leave real rest; 6) then call propose_plan with the blocks of the nearest "
-    "days (at most 20) and say in one sentence what does not fit and slips, and by how much."
+    "To plan a period (a day, a week, a month), work top-down like her own planner. "
+    "First think, and write it in the reasoning of propose_plan, short and in this order: "
+    "1) what is behind: overdue or in-progress tasks; "
+    "2) the milestones of the next two weeks, the week after included (deadlines, reviews, demos, "
+    "check-ins), and which one drives this period: name it with its date (e.g. 'la demo del 20'); "
+    "3) the focus and where each project goes (e.g. 'prima il progetto della demo, l'altro martedì'); "
+    "4) what slips and by how much; when a deadline cannot be met, say so and ask whether it is a real "
+    "deadline or a date she set herself. "
+    "Then the blocks: follow her planning rules; lessons, shifts and appointments never move; for a "
+    "month, say first the month's goals per area and project; plan her free time too and invest it "
+    "(reading, courses, ICT study, gym, personal projects), but leave real rest; then call propose_plan "
+    "with the blocks of the nearest days (at most 20)."
 )
 
 

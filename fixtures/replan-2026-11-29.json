@@ -1,0 +1,357 @@
+{
+ "_about": "D2-077: Giulia's real situation on Sunday 29 Nov 2026, evening, anonymised for this public repository (names of people, companies and personal goals removed; the shifts of the second week are illustrative). Her question was: questa settimana non ho chiuso alcuni task, ripianificameli.",
+ "now": "2026-11-29T21:00:00+01:00",
+ "question": "Questa settimana non ho chiuso alcuni task, ripianificameli.",
+ "context": "Chi sono: studentessa del master AI a Fontys, lavoro al ristorante (turni alle 17:00).\nAdesso (dicembre 2026): trovare un part-time in automazione e AI entro dicembre.\n\nProgetti attivi:\n- AMEXIO AI Data Generator (Fontys, team): il mio modulo, codice finito entro il 18 dicembre.\n- Betsy (Fontys, progetto personale): agenti AI per gli acquisti dei piccoli ristoranti; consegna entro il 1° febbraio 2027.\n- Ricerca lavoro: candidature, CV, LinkedIn, GitHub.\n\nRegole di pianificazione:\n- La domenica non si lavora e non si studia.\n- Massimo 7 ore di lavoro concentrato al giorno.\n- Palestra e spostamenti fino alle 9:00: i blocchi iniziano alle 9:30-10:00 quando non c'è lezione.\n- Nei giorni con turno al ristorante (inizio 17:00) si finisce alle 16:00.\n- Negli altri giorni si finisce alle 20:00.\n- Le lezioni, i turni e gli appuntamenti sono fissi: Dani non li sposta mai.\n- Quando qualcosa si sposta, Dani dice cosa slitta e di quanto.",
+ "days": [
+  "2026-11-30",
+  "2026-12-01",
+  "2026-12-02",
+  "2026-12-03",
+  "2026-12-04",
+  "2026-12-05",
+  "2026-12-06"
+ ],
+ "events": [
+  {
+   "calendar": "personale",
+   "title": "Palestra gambe",
+   "start": "2026-11-30T07:00:00+01:00",
+   "end": "2026-11-30T08:30:00+01:00",
+   "all_day": false
+  },
+  {
+   "calendar": "Università",
+   "title": "Applied GenAI (lezione)",
+   "start": "2026-11-30T09:00:00+01:00",
+   "end": "2026-11-30T12:00:00+01:00",
+   "all_day": false
+  },
+  {
+   "calendar": "personale",
+   "title": "Palestra upper body",
+   "start": "2026-12-01T07:30:00+01:00",
+   "end": "2026-12-01T09:00:00+01:00",
+   "all_day": false
+  },
+  {
+   "calendar": "personale",
+   "title": "LinkedIn: esce il post",
+   "start": "2026-12-01T09:00:00+01:00",
+   "end": "2026-12-01T09:15:00+01:00",
+   "all_day": false
+  },
+  {
+   "calendar": "Università",
+   "title": "Applied GenAI (lezione)",
+   "start": "2026-12-01T13:00:00+01:00",
+   "end": "2026-12-01T16:00:00+01:00",
+   "all_day": false
+  },
+  {
+   "calendar": "personale",
+   "title": "Palestra upper body",
+   "start": "2026-12-02T07:30:00+01:00",
+   "end": "2026-12-02T09:00:00+01:00",
+   "all_day": false
+  },
+  {
+   "calendar": "lavoro",
+   "title": "Turno ristorante",
+   "start": "2026-12-02T17:00:00+01:00",
+   "end": "2026-12-02T23:00:00+01:00",
+   "all_day": false
+  },
+  {
+   "calendar": "Università",
+   "title": "Applied GenAI (lezione)",
+   "start": "2026-12-03T09:00:00+01:00",
+   "end": "2026-12-03T12:00:00+01:00",
+   "all_day": false
+  },
+  {
+   "calendar": "lavoro",
+   "title": "Turno ristorante",
+   "start": "2026-12-03T17:00:00+01:00",
+   "end": "2026-12-03T23:00:00+01:00",
+   "all_day": false
+  },
+  {
+   "calendar": "personale",
+   "title": "Palestra gambe",
+   "start": "2026-12-04T07:30:00+01:00",
+   "end": "2026-12-04T09:00:00+01:00",
+   "all_day": false
+  },
+  {
+   "calendar": "Università",
+   "title": "Applied GenAI (lezione)",
+   "start": "2026-12-04T13:00:00+01:00",
+   "end": "2026-12-04T16:00:00+01:00",
+   "all_day": false
+  },
+  {
+   "calendar": "lavoro",
+   "title": "Turno ristorante",
+   "start": "2026-12-04T17:00:00+01:00",
+   "end": "2026-12-04T23:00:00+01:00",
+   "all_day": false
+  },
+  {
+   "calendar": "personale",
+   "title": "Palestra upper body",
+   "start": "2026-12-05T07:30:00+01:00",
+   "end": "2026-12-05T09:00:00+01:00",
+   "all_day": false
+  },
+  {
+   "calendar": "personale",
+   "title": "Lavatrici + colazione",
+   "start": "2026-12-05T10:30:00+01:00",
+   "end": "2026-12-05T11:30:00+01:00",
+   "all_day": false
+  },
+  {
+   "calendar": "personale",
+   "title": "Spesa",
+   "start": "2026-12-05T11:30:00+01:00",
+   "end": "2026-12-05T12:15:00+01:00",
+   "all_day": false
+  },
+  {
+   "calendar": "personale",
+   "title": "Zumba",
+   "start": "2026-12-06T10:00:00+01:00",
+   "end": "2026-12-06T11:00:00+01:00",
+   "all_day": false
+  },
+  {
+   "calendar": "personale",
+   "title": "Pianificazione settimana",
+   "start": "2026-12-06T18:00:00+01:00",
+   "end": "2026-12-06T18:30:00+01:00",
+   "all_day": false
+  }
+ ],
+ "later_events": [
+  {
+   "calendar": "Università",
+   "title": "Applied GenAI (lezione)",
+   "start": "2026-12-07T09:00:00+01:00",
+   "end": "2026-12-07T12:00:00+01:00",
+   "all_day": false
+  },
+  {
+   "calendar": "Università",
+   "title": "Applied GenAI (lezione)",
+   "start": "2026-12-08T13:00:00+01:00",
+   "end": "2026-12-08T16:00:00+01:00",
+   "all_day": false
+  },
+  {
+   "calendar": "lavoro",
+   "title": "Turno ristorante",
+   "start": "2026-12-09T17:00:00+01:00",
+   "end": "2026-12-09T23:00:00+01:00",
+   "all_day": false
+  },
+  {
+   "calendar": "Università",
+   "title": "Applied GenAI (lezione)",
+   "start": "2026-12-10T09:00:00+01:00",
+   "end": "2026-12-10T12:00:00+01:00",
+   "all_day": false
+  },
+  {
+   "calendar": "Università",
+   "title": "Applied GenAI (lezione)",
+   "start": "2026-12-11T13:00:00+01:00",
+   "end": "2026-12-11T16:00:00+01:00",
+   "all_day": false
+  },
+  {
+   "calendar": "lavoro",
+   "title": "Turno ristorante",
+   "start": "2026-12-11T17:00:00+01:00",
+   "end": "2026-12-11T23:00:00+01:00",
+   "all_day": false
+  },
+  {
+   "calendar": "personale",
+   "title": "Zumba",
+   "start": "2026-12-13T10:00:00+01:00",
+   "end": "2026-12-13T11:00:00+01:00",
+   "all_day": false
+  }
+ ],
+ "tasks": [
+  {
+   "title": "AMEXIO · Review del modulo con il team (demo)",
+   "area": "University",
+   "deadline": "2026-12-14",
+   "priority": "P1 - Critical",
+   "status": "Not Started",
+   "duration_minutes": null
+  },
+  {
+   "title": "Betsy · G00 Foundations",
+   "area": "University",
+   "deadline": "2026-11-28",
+   "priority": "P1 - Critical",
+   "status": "In Progress",
+   "duration_minutes": 360
+  },
+  {
+   "title": "AMEXIO · BE-07 Mappa l'output dell'analisi sull'input di ingest",
+   "area": "University",
+   "deadline": "2026-11-05",
+   "priority": "P2 - Important",
+   "status": "Not Started",
+   "duration_minutes": 45
+  },
+  {
+   "title": "AMEXIO · Chiudere il case model v2",
+   "area": "University",
+   "deadline": null,
+   "priority": "P1 - Critical",
+   "status": "In Progress",
+   "duration_minutes": null
+  },
+  {
+   "title": "AMEXIO · BE-17b Integrare con la piattaforma del team (prova insieme, settimana del 30 nov)",
+   "area": "University",
+   "deadline": "2026-12-14",
+   "priority": "P1 - Critical",
+   "status": "Not Started",
+   "duration_minutes": null
+  },
+  {
+   "title": "AMEXIO · Integrare il database del team",
+   "area": "University",
+   "deadline": "2026-12-14",
+   "priority": "P2 - Important",
+   "status": "Not Started",
+   "duration_minutes": null
+  },
+  {
+   "title": "AMEXIO · Integrare la dashboard di monitoring",
+   "area": "University",
+   "deadline": "2026-12-14",
+   "priority": "P2 - Important",
+   "status": "Not Started",
+   "duration_minutes": null
+  },
+  {
+   "title": "Betsy · G01 One agent",
+   "area": "University",
+   "deadline": "2026-12-05",
+   "priority": "P2 - Important",
+   "status": "Not Started",
+   "duration_minutes": 720
+  },
+  {
+   "title": "Betsy · G02 MCP + RAG",
+   "area": "University",
+   "deadline": "2026-12-12",
+   "priority": "P2 - Important",
+   "status": "Not Started",
+   "duration_minutes": 720
+  },
+  {
+   "title": "Betsy · G03 Measure (check-in 3)",
+   "area": "University",
+   "deadline": "2026-12-18",
+   "priority": "P1 - Critical",
+   "status": "Not Started",
+   "duration_minutes": 720
+  },
+  {
+   "title": "Betsy · Teoria multi-agente e n8n",
+   "area": "University",
+   "deadline": "2026-12-22",
+   "priority": "P2 - Important",
+   "status": "Not Started",
+   "duration_minutes": 300
+  },
+  {
+   "title": "Betsy · G04 Team",
+   "area": "University",
+   "deadline": "2027-01-08",
+   "priority": "P2 - Important",
+   "status": "Not Started",
+   "duration_minutes": 600
+  },
+  {
+   "title": "Betsy · V2 Portfolio finale",
+   "area": "University",
+   "deadline": "2027-01-15",
+   "priority": "P1 - Critical",
+   "status": "Not Started",
+   "duration_minutes": 360
+  },
+  {
+   "title": "Candidatura portale 1 (part-time AI)",
+   "area": "Carriera / ICT",
+   "deadline": null,
+   "priority": "P2 - Important",
+   "status": "Not Started",
+   "duration_minutes": 30
+  },
+  {
+   "title": "Candidatura portale 2 (part-time AI)",
+   "area": "Carriera / ICT",
+   "deadline": null,
+   "priority": "P2 - Important",
+   "status": "Not Started",
+   "duration_minutes": 30
+  },
+  {
+   "title": "Candidatura portale 3 (part-time AI)",
+   "area": "Carriera / ICT",
+   "deadline": null,
+   "priority": "P2 - Important",
+   "status": "Not Started",
+   "duration_minutes": 30
+  },
+  {
+   "title": "Candidatura portale 4 (part-time AI)",
+   "area": "Carriera / ICT",
+   "deadline": null,
+   "priority": "P2 - Important",
+   "status": "Not Started",
+   "duration_minutes": 30
+  },
+  {
+   "title": "Candidatura portale 5 (part-time AI)",
+   "area": "Carriera / ICT",
+   "deadline": null,
+   "priority": "P2 - Important",
+   "status": "Not Started",
+   "duration_minutes": 30
+  },
+  {
+   "title": "Pubblicare il 1° mini-progetto su GitHub (dashboard)",
+   "area": "Carriera / ICT",
+   "deadline": "2027-01-31",
+   "priority": "P2 - Important",
+   "status": "Not Started",
+   "duration_minutes": 900
+  },
+  {
+   "title": "profilo github",
+   "area": "Carriera / ICT",
+   "deadline": null,
+   "priority": "P3 - Nice to have",
+   "status": "Not Started",
+   "duration_minutes": null
+  },
+  {
+   "title": "iscrizione medico di base",
+   "area": "health",
+   "deadline": null,
+   "priority": "P3 - Nice to have",
+   "status": "Not Started",
+   "duration_minutes": null
+  }
+ ]
+}

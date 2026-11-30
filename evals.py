@@ -8,6 +8,7 @@ fact when it contains any of them, case-insensitively.
 
     python3 evals.py                 # asks the real model once per question
     python3 evals.py --plan          # D2-059: the planning cases, checked on the blocks
+    python3 evals.py --replan        # D2-077: her real "ripianificameli" of 29 Nov, three runs
     python3 evals.py --model M --base-url URL --key-env NAME   # measure another model
 
 The command builds the prompt exactly like the dashboard chat (chat_reply on
@@ -115,6 +116,61 @@ def run_plan_evals(ask_turn, events, cases=PLAN_CASES):
     return results
 
 
+# --- D2-077: her real replanning question (29 Nov), checked by code --------------
+
+REPLAN_FIXTURE = "fixtures/replan-2026-11-29.json"
+# The reasoning must name the AMEXIO review of the 14th: the task is "Review del modulo con il team (demo)",
+# so "review" and "demo" both name it.
+REVIEW_WORDS = ["review", "demo"]
+SLIP_WORDS = ["slitta", "slittano", "sposto", "spostiamo", "rimand", "non ci sta", "non entra", "dopo il", "rinvi"]
+
+
+def load_replan(path=REPLAN_FIXTURE):
+    """The fixture as (state for the prompt, events for the checks, context, question, now)."""
+    import json
+
+    from models import Event
+
+    with open(path, encoding="utf-8") as handle:
+        data = json.load(handle)
+    state = {"now": data["now"], "days": data["days"], "events": data["events"], "blocks": [],
+             "later_events": data["later_events"], "tasks": data["tasks"], "cycle": None}
+    events = [Event(**row) for row in data["events"] + data["later_events"]]
+    return state, events, data["context"], data["question"], datetime.fromisoformat(data["now"])
+
+
+def replan_problems(turn, events, now):
+    """What is wrong with the answer to "ripianificameli" (empty list = it passes).
+
+    A plan must come back with a reasoning that names the review that drives the
+    period (AMEXIO, the 14th) and says what slips; no block may break a rule of
+    build_plan_proposals (Sunday, overlaps, 09:30, 16:00 on a shift day, 20:00,
+    7 hours) or start before now.
+    """
+    from plan_message import plan_reasoning
+    from propose import build_plan_proposals
+
+    if turn.get("plan") is None:
+        return ["no plan was proposed"]
+    problems = []
+    try:
+        reasoning = plan_reasoning(turn["plan"], turn.get("text", "")).casefold()
+    except ValueError as problem:
+        return [str(problem)]
+    if "amexio" not in reasoning or "14" not in reasoning or not any(word in reasoning for word in REVIEW_WORDS):
+        problems.append("the reasoning does not name the AMEXIO review of the 14th")
+    if not any(word in reasoning for word in SLIP_WORDS):
+        problems.append("the reasoning does not say what slips")
+    try:
+        numbers = iter(range(10**6))
+        made = build_plan_proposals(turn["plan"], events, lambda: f"b{next(numbers)}")
+    except ValueError as problem:
+        return problems + [f"the plan was refused: {problem}"]
+    problems += [f"{p.title} {p.start:%a %d %H:%M}: {w}" for p in made for w in p.warnings]
+    problems += [f"{p.title} {p.start:%a %d %H:%M}: starts in the past" for p in made if p.start < now]
+    return problems
+
+
 def fixture_state():
     """The dashboard state built from the saved fixtures at the fixed clock."""
     from dashboard import demo_sources
@@ -153,7 +209,24 @@ def main():  # pragma: no cover - the command calls the real model on purpose
     client = OpenAI(api_key=key, base_url=flag("--base-url", "https://api.deepseek.com"))
     model = flag("--model", "deepseek-flash")
     state = fixture_state()
-    if "--plan" in sys.argv:
+    if "--replan" in sys.argv:
+        from chat import chat_turn
+        from propose import PROPOSE_PLAN_SCHEMA
+
+        replan_state, events, context, question, now = load_replan()
+        runs = int(flag("--runs", "3"))
+        results = []
+        for number in range(1, runs + 1):
+            turn = chat_turn(client, context, replan_state, [], question, model=model,
+                             plan_schema=PROPOSE_PLAN_SCHEMA)
+            problems = replan_problems(turn, events, now)
+            shown = (turn.get("plan") or {}).get("reasoning") or turn.get("text", "")
+            results.append({"question": f"run {number}: {question}", "answer": shown,
+                            "passed": not problems, "missing": [[p] for p in problems]})
+            print(f"--- run {number}\n{shown}\n" + "\n".join(
+                f"  {b.get('start')}–{str(b.get('end'))[11:]} {b.get('title')}"
+                for b in (turn.get("plan") or {}).get("blocks", [])))
+    elif "--plan" in sys.argv:
         from chat import chat_turn
         from dashboard import demo_sources
         from propose import PROPOSE_PLAN_SCHEMA
