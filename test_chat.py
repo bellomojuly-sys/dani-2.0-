@@ -325,3 +325,28 @@ def test_what_she_closed_this_week_is_in_the_prompt():
     text = describe_state(state)
     assert "Closed in the last 7 days" in text and "- 2026-11-30 Betsy · G00 Foundations (University)" in text
     assert "Closed in the last 7 days" not in describe_state({**state, "recent_done": []})
+
+
+# --- D2-086: one failing source does not kill the answer; two actions are both kept ----
+
+
+def test_a_read_tool_that_fails_gives_the_model_an_error_and_the_answer_goes_on():
+    def broken(arguments):
+        raise RuntimeError("Notion answered HTTP 404: object not found")
+
+    read_tools = {"read_projects": ({"type": "function", "function": {"name": "read_projects"}}, broken)}
+    client = ScriptedChat([("", [("read_projects", "{}")]), ("Senza i progetti, ma ecco il piano.", [])])
+    turn = chat_turn(client, "", STATE, [], "pianifica", read_tools=read_tools)
+    assert turn["text"] == "Senza i progetti, ma ecco il piano."
+    tool_message = client.requests[1]["messages"][-1]
+    assert tool_message["role"] == "tool" and "read_projects failed: Notion answered HTTP 404" in tool_message["content"]
+
+
+def test_mood_and_done_in_one_answer_both_come_back():
+    from done_tasks import MARK_DONE_SCHEMA
+    from mood import RECORD_MOOD_SCHEMA
+
+    client = ScriptedChat([("", [("record_mood", '{"energy": 2}'), ("mark_done", '{"tasks": ["t1"]}')])])
+    turn = chat_turn(client, "", STATE, [], "sono stanca ma ho chiuso G00",
+                     mood_schema=RECORD_MOOD_SCHEMA, done_schema=MARK_DONE_SCHEMA)
+    assert turn["mood"] == {"energy": 2} and turn["done"] == {"tasks": ["t1"]}

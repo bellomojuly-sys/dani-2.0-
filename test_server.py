@@ -1276,3 +1276,35 @@ def test_a_request_to_plan_offers_only_the_plan_and_the_reads(tmp_path):
     assert [tool["function"]["name"] for tool in chat.requests[0]["tools"]] == ["propose_plan"]
     http.post("/api/chat", json={"message": "ho chiuso G02", "history": []})
     assert "mark_done" in [tool["function"]["name"] for tool in chat.requests[1]["tools"]]  # other messages: all tools
+
+
+def test_a_voice_with_mood_and_finished_tasks_saves_both(tmp_path):
+    from mood import MoodLog
+    from test_chat import ScriptedChat
+
+    rig, statuses = Rig(tmp_path), []
+    diary = MoodLog(None)
+    chat = ScriptedChat([("", [("record_mood", '{"energy": 1, "note": "stanca"}'), ("mark_done", '{"tasks": ["t1"]}')])])
+    http = TestClient(create_app(rig.live, rig.done.append, chat, None, None, rig.path, web_dir=None, mood_log=diary,
+                                 set_status=lambda *a: statuses.append(a)))
+    first = rig.http.get("/api/state").json()["tasks"][0]
+    body = http.post("/api/chat", json={"message": "sono a pezzi ma ho chiuso la teoria", "history": []}).json()
+    assert rig.done == [first["id"]] and body["mood"]["energy"] == 1
+    assert body["reply"].startswith("Segnato: energia 1/5.\n\nSegnato come fatto in Notion:") and body["undo"]
+
+
+def test_a_failing_source_is_named_not_called_the_model(tmp_path):
+    class Broken:
+        def __init__(self):
+            self.chat = type("C", (), {"completions": type("X", (), {"create": staticmethod(self.boom)})()})()
+
+        @staticmethod
+        def boom(**kwargs):
+            raise RuntimeError("Google Calendar answered HTTP 500")
+
+    rig = Rig(tmp_path)
+    http = TestClient(create_app(rig.live, rig.done.append, Broken(), None, None, rig.path, web_dir=None,
+                                 create_task=lambda *a: None))
+    response = http.post("/api/chat", json={"message": "ciao", "history": []})
+    assert response.status_code == 502
+    assert response.json()["detail"] == "una fonte non ha risposto: Google Calendar answered HTTP 500"
