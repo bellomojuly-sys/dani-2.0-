@@ -53,12 +53,20 @@ class PlanProposal(BaseModel):
 
 
 def describe_removal(old):
-    """The line that says which old blocks the same Conferma tutto removes."""
+    """One short line for the old blocks the same Conferma tutto removes (D2-088: a count,
+    the days and their task codes, instead of every title)."""
     if not old:
         return ""
-    return "Tolgo i blocchi vecchi: " + "; ".join(
-        f"{short_title(block.title)} ({WEEKDAYS[block.start.weekday()]} {block.start.day}/{block.start.month})"
-        for block in old) + "."
+    from week_review import codes
+
+    days = sorted(block.start.date() for block in old)
+    when = f"{days[0].day}/{days[0].month}" if days[0] == days[-1] else \
+        f"{days[0].day}–{days[-1].day}/{days[-1].month}" if days[0].month == days[-1].month else \
+        f"{days[0].day}/{days[0].month}–{days[-1].day}/{days[-1].month}"
+    names = sorted(set().union(*(codes(block.title) for block in old)))
+    what = ", ".join(names) if names else "; ".join(short_title(block.title) for block in old)
+    count = "1 blocco vecchio" if len(old) == 1 else f"{len(old)} blocchi vecchi"
+    return f"Tolgo {count} ({when}): {what}."
 
 
 def short_title(title, limit=TITLE_CHARS):
@@ -91,14 +99,39 @@ def _day_label(day):
     return f"{WEEKDAYS[day.weekday()]} {day.day}/{day.month}"
 
 
-def plan_reasoning(arguments, text=""):
-    """The reasoning she reads first: the tool's ``reasoning``, else the model's text.
+PART_CHARS = 240  # each of the three lines stays short on a phone (D2-088)
+LABELS = (("focus", "Questa settimana"), ("slips", "Slitta"), ("done", "Fatto"))
 
-    A plan without any reason is refused (ValueError): blocks alone are exactly
-    the list without logic she complained about. Lines are kept, blank runs
-    become one blank line, and an over-long reasoning is cut at REASONING_CHARS.
+
+def _one_line(text, limit=PART_CHARS):
+    text = " ".join(str(text).split()).rstrip(".")
+    if len(text) > limit:
+        text = text[: limit - 1].rsplit(" ", 1)[0] + "…"
+    return text
+
+
+def _says_nothing(text):
+    """A "done" that says nothing was closed is left out, not shown as noise."""
+    return text.strip().casefold().startswith(("niente", "nulla", "nessun"))
+
+
+def plan_reasoning(arguments, text=""):
+    """The few lines she reads first.
+
+    D2-088: the model fills three short fields (focus, slips, done) and code lays
+    them out the same way every time — "Questa settimana: …", "Slitta: …", "Fatto: …" —
+    each on one line and cut at PART_CHARS. Before (D2-074) it wrote a free
+    paragraph, long and different every time. An old free ``reasoning``, or else
+    the model's text, is still accepted. A plan without any reason is refused
+    (ValueError): blocks alone are the list without logic she complained about.
     """
-    raw = arguments.get("reasoning") if isinstance(arguments, dict) else None
+    arguments = arguments if isinstance(arguments, dict) else {}
+    parts = [f"{label}: {_one_line(arguments[key])}." for key, label in LABELS
+             if isinstance(arguments.get(key), str) and arguments[key].strip()
+             and not (key == "done" and _says_nothing(arguments[key]))]
+    if parts:
+        return "\n".join(parts)
+    raw = arguments.get("reasoning")
     if not isinstance(raw, str) or not raw.strip():
         raw = text or ""
     lines = [" ".join(line.split()) for line in raw.strip().splitlines()]

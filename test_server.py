@@ -1193,7 +1193,7 @@ def test_after_ho_finito_dani_reviews_the_week_and_proposes_it_with_the_old_bloc
     assert "Betsy · G02 MCP + RAG (scade 15/11)" in asked
     followup = body["followup"]
     assert followup["reply"].startswith("Chief, G00 è chiusa: giovedì passa a G02, scade il 15.\n\n"
-                                        "Tolgo i blocchi vecchi: Betsy · G00 · ripasso (Gio 12/11).")
+                                        "Tolgo 1 blocco vecchio (12/11): G00.")
     assert followup["plan"]["blocks"][0]["warnings"] == []  # the old block's time is free for the plan
     assert created == [] and deleted == []  # nothing before her yes
     done = http.post("/api/confirm", json={"id": followup["plan"]["id"]}).json()
@@ -1227,7 +1227,7 @@ def test_on_telegram_the_new_week_follows_the_annulla_message(tmp_path):
                                               ("", [("propose_plan", PLAN_OVER_THE_OLD_BLOCK)])], telegram=tg)
     _post(http, {"message": {"chat": {"id": 42}, "text": "ho chiuso G00"}})
     assert [buttons[0][0] for _, buttons in tg.sent[-2:]] == ["Annulla", "Conferma tutto"]
-    assert "Tolgo i blocchi vecchi" in tg.sent[-1][0]
+    assert "Tolgo 1 blocco vecchio (12/11): G00." in tg.sent[-1][0]
 
 
 def test_the_evening_check_in_brings_the_week_review(tmp_path):

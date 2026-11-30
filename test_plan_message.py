@@ -112,9 +112,46 @@ def test_a_very_long_plan_keeps_the_whole_reasoning_and_cuts_the_days_under_the_
     assert text.endswith("\n\n" + CUT_DAYS)
 
 
-def test_the_tool_asks_the_model_for_its_reasoning_before_the_blocks():
+def test_the_tool_asks_for_three_short_fields_before_the_blocks():
     from propose import PROPOSE_PLAN_SCHEMA
 
     parameters = PROPOSE_PLAN_SCHEMA["function"]["parameters"]
-    assert parameters["required"] == ["reasoning", "blocks"]
-    assert "what slips" in parameters["properties"]["reasoning"]["description"]
+    assert parameters["required"] == ["focus", "slips", "blocks"]
+    assert "25 words" in parameters["properties"]["focus"]["description"]
+
+
+# --- D2-088: short, and laid out the same way every time ------------------------------
+
+
+def test_the_three_fields_become_three_labelled_lines():
+    arguments = {"focus": "solo G01 building (scade sab 5/12), sessioni corte perché sei a 1/5.",
+                 "slips": "Stylianos, dashboard Mike e candidature alla settimana del 7/12",
+                 "done": "G00, ASML, N8N, BR-09", "blocks": []}
+    assert plan_reasoning(arguments) == (
+        "Questa settimana: solo G01 building (scade sab 5/12), sessioni corte perché sei a 1/5.\n"
+        "Slitta: Stylianos, dashboard Mike e candidature alla settimana del 7/12.\n"
+        "Fatto: G00, ASML, N8N, BR-09.")
+
+
+def test_done_is_optional_and_a_long_field_is_cut_on_a_word():
+    reasoning = plan_reasoning({"focus": "AMEXIO " * 80, "slips": "Betsy  al  7"})
+    first, second = reasoning.splitlines()
+    assert first.endswith("AMEXIO….") and len(first) <= len("Questa settimana: ") + 241
+    assert second == "Slitta: Betsy al 7."
+
+
+def test_the_old_blocks_are_one_short_line_with_count_days_and_codes():
+    from plan_message import OldBlock, describe_removal
+
+    old = [OldBlock(key=f"k{n}", title=title, start=datetime(2026, 12, day, 9, tzinfo=AMSTERDAM))
+           for n, (title, day) in enumerate([("AMEXIO · AX-068→069 · casi limite", 7), ("AMEXIO · AX-070 · errori", 8),
+                                              ("AMEXIO · AX-072 · parte 2", 9)])]
+    assert describe_removal(old) == "Tolgo 3 blocchi vecchi (7–9/12): AX-068, AX-070, AX-072."
+    no_code = [OldBlock(key="k", title="Ripasso vecchio", start=datetime(2026, 12, 7, 9, tzinfo=AMSTERDAM))]
+    assert describe_removal(no_code) == "Tolgo 1 blocco vecchio (7/12): Ripasso vecchio."
+    assert describe_removal([]) == ""
+
+
+def test_a_done_that_says_nothing_is_left_out():
+    assert plan_reasoning({"focus": "G01", "slips": "AMEXIO al 7", "done": "Niente di nuovo da segnare"}) == (
+        "Questa settimana: G01.\nSlitta: AMEXIO al 7.")

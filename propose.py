@@ -334,13 +334,20 @@ PROPOSE_PLAN_SCHEMA = {
         "parameters": {
             "type": "object",
             "properties": {
-                "reasoning": {
+                "focus": {
                     "type": "string",
                     "description": (
-                        "What she reads first, in Italian, as Dani, plain text without Markdown, a few short "
-                        "lines: what is behind or open, where to focus this period and why (the nearest real "
-                        "deadline or review), where each project goes, and what slips and by how much."
+                        "One short sentence in Italian, plain text (at most 25 words): what this period is for, "
+                        "naming the deadline or review that drives it with its date, and where each project goes."
                     ),
+                },
+                "slips": {
+                    "type": "string",
+                    "description": "One short sentence in Italian (at most 25 words): what moves, and to when.",
+                },
+                "done": {
+                    "type": "string",
+                    "description": "Optional, a few words: what she closed today or since the last plan; leave it out if nothing.",
                 },
                 "blocks": {
                     "type": "array",
@@ -358,7 +365,7 @@ PROPOSE_PLAN_SCHEMA = {
                     },
                 },
             },
-            "required": ["reasoning", "blocks"],
+            "required": ["focus", "slips", "blocks"],
             "additionalProperties": False,
         },
     },
