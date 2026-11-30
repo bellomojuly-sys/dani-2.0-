@@ -55,9 +55,8 @@ from focus import focus_prompt
 from briefing import build_briefing
 from reminders import plan_day_messages
 from mood import RECORD_MOOD_SCHEMA, mood_prompt
-from forecast import at_risk, forecast
+from forecast import forecast
 from wake import snooze_messages, stopped_message
-from mail_client import morning_section
 from memory_store import reaction_summary
 from fitbit_client import authorize_url
 import hashlib
@@ -511,19 +510,8 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
         today = live.clock().date()
         focus = week_focus.status(today) if week_focus is not None else None
         mood = mood_log.status(today) if mood_log is not None else None
-        note = build_briefing(live.state(settings()), focus, mood)
-        extra = []
-        summary = body_today()
-        if summary and summary.get("sleep_hours") is not None:
-            extra.append(f"Stanotte hai dormito {summary['sleep_hours']:g} ore (Fitbit).")
-        extra += morning_section(recent_mail())
-        risky = describe_forecast(at_risk(current_forecast()["rows"]))
-        if risky:
-            extra.append("Attenzione: " + " ".join(risky[:2]))
-        if extra:
-            text = note["text"].splitlines()
-            note = {**note, "text": "\n".join(text[:-2] + extra + text[-2:])}
-        return note
+        # D2-078: the morning message is only the day; mail, sleep and risks live in the dashboard.
+        return build_briefing(live.state(settings()), focus, mood)
 
     @api.get("/briefing")
     def get_briefing():

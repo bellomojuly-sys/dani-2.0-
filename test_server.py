@@ -666,8 +666,8 @@ def test_briefing_is_shown_and_sent_once_per_day_behind_the_pin(tmp_path):
     pin = {"X-Dani-Pin": "1234"}
     assert http.post("/api/briefing/send").status_code == 401  # the schedule needs the PIN too
     shown = http.get("/api/briefing", headers=pin).json()
-    assert shown["title"] == "Buongiorno July · martedì 10 novembre" and shown["channel"] is True
-    assert "Lezione MA-AAI" in shown["text"] and shown["text"].endswith("July, oggi come stai?")
+    assert shown["title"] == "Buongiorno Giulia · martedì 10 novembre" and shown["channel"] is True
+    assert "09:00 Lezione MA-AAI" in shown["text"]
     assert http.post("/api/briefing/send", headers=pin).json()["sent"] is True
     assert http.post("/api/briefing/send", headers=pin).json() == {"sent": False, "reason": "già inviato oggi"}
     assert http.post("/api/briefing/send?force=true", headers=pin).json()["sent"] is True
@@ -757,7 +757,7 @@ def test_forecast_is_served_put_in_the_chat_prompt_and_at_risk_lines_reach_the_b
     assert body["rows"][0]["status"] == "a rischio" and body["error"] is None
     http.post("/api/chat", json={"message": "come sono messa?", "history": []})
     assert "Forecast of her deadlines" in chat.seen["messages"][0]["content"]
-    assert "Attenzione: Entro il 2026-11-10" in http.get("/api/briefing").json()["text"]
+    assert "Attenzione" not in http.get("/api/briefing").json()["text"]  # D2-078: risks live in the dashboard
 
 
 def test_a_tap_on_the_briefing_opens_the_morning_call(tmp_path):
@@ -890,7 +890,7 @@ def test_with_telegram_the_briefing_and_the_wake_up_go_there(tmp_path):
     http = TestClient(create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None, telegram=tg))
     body = http.post("/api/briefing/send").json()
     assert body["sent"] is True and body["scheduled"] == 0  # the clock sends the reminders, not ntfy
-    assert tg.sent[0][0].startswith("Buongiorno July")
+    assert tg.sent[0][0].startswith("Buongiorno Giulia")
     http.post("/api/wake", json={"event": "snoozed"})
     assert "sveglia" in tg.sent[-1][0]
     assert http.get("/healthz").json() == {"ok": True}
@@ -1022,7 +1022,7 @@ def test_reminders_have_done_and_snooze_buttons_and_her_reaction_is_recorded(tmp
     assert http.get("/api/memory/summary").json()["enabled"] is True
 
 
-def test_the_briefing_has_the_mail_and_last_nights_sleep_and_a_short_night_reaches_the_chat(tmp_path):
+def test_mail_and_sleep_stay_out_of_the_morning_message_and_a_short_night_reaches_the_chat(tmp_path):
     from mail_client import parse_message
     from test_mail_client import raw
 
@@ -1037,11 +1037,10 @@ def test_the_briefing_has_the_mail_and_last_nights_sleep_and_a_short_night_reach
     http = TestClient(create_app(rig.live, rig.done.append, chat, None, None, rig.path, web_dir=None,
                                  memory=memory, mail=mail, fitbit=FakeFitbit()))
     text = http.get("/api/briefing").json()["text"]
-    assert "Stanotte hai dormito 5.2 ore (Fitbit)." in text and "• Gianluca: Sito" in text
-    assert text.splitlines()[-1] == "E tu, July, oggi come stai?"  # the extra lines come before the closing
-    assert ("sleep_hours", 5.2, "fitbit") in memory.measures
+    assert "Fitbit" not in text and "Gianluca" not in text  # D2-078: the morning message is only the day
     http.post("/api/chat", json={"message": "cosa faccio oggi?", "history": []})
     assert "A short night" in chat.seen["messages"][0]["content"]
+    assert ("sleep_hours", 5.2, "fitbit") in memory.measures
 
 
 def test_fitbit_connect_needs_the_pin_and_a_valid_state(tmp_path):

@@ -1,65 +1,68 @@
-"""The morning briefing text (D2-061): a pure function of the dashboard state."""
-
-from datetime import date
+"""The morning message (D2-061, short since D2-078): a pure function of the dashboard state."""
 
 from briefing import build_briefing
-from persona import MORNING_LINES, morning_line
+
+
+def _event(today, start, end, title, all_day=False):
+    return {"title": title, "start": f"{today}T{start}:00+01:00", "end": f"{today}T{end}:00+01:00", "all_day": all_day}
 
 
 def _state(today, **extra):
     base = {
         "today": today,
         "events": [
-            {"title": "Lezione MA-AAI", "start": f"{today}T09:00:00+01:00", "end": f"{today}T12:45:00+01:00", "all_day": False},
-            {"title": "Deadline Betsy", "start": f"{today}T00:00:00+01:00", "end": f"{today}T23:59:00+01:00", "all_day": True},
-            {"title": "Domani", "start": "2030-01-01T09:00:00+01:00", "end": "2030-01-01T10:00:00+01:00", "all_day": False},
+            _event(today, "13:00", "16:00", "AMEXIO · AMX-09 + AMX-10 parte 1"),
+            _event(today, "09:00", "12:00", "Applied GenAI"),
+            _event(today, "00:00", "23:59", "Deadline Betsy", all_day=True),
+            _event("2030-01-01", "09:00", "10:00", "Domani"),
         ],
-        "blocks": [{"title": "AMX-08", "start": f"{today}T13:00:00+01:00", "end": f"{today}T14:00:00+01:00"}],
-        "tasks": [{"title": f"T{n}"} for n in range(1, 6)],
-        "cycle": {"phase": "follicolare", "hint": "energia in salita"},
+        "tasks": [{"title": "Betsy · G00 Foundations", "deadline": "2026-11-28"}, {"title": "T2", "deadline": None}],
+        "cycle": {"phase": "ovulatoria", "hint": "Picco di energia: chiamate, presentazioni, cose sociali."},
     }
     base.update(extra)
     return base
 
 
-def test_a_weekday_briefing_has_the_programme_blocks_priorities_cycle_focus_and_the_question():
-    note = build_briefing(_state("2026-11-24"), {"this_focus": "AMEXIO e CV", "next_focus": ""})
-    assert note["title"] == "Buongiorno July · martedì 24 novembre"
-    lines = note["text"].splitlines()
-    assert lines[0] == "Chief, questa è la tua giornata:"
-    assert "• 09:00–12:45 Lezione MA-AAI" in lines and "• tutto il giorno Deadline Betsy" in lines
-    assert "Domani" not in note["text"]  # only today's events
-    assert "Blocchi proposti: 13:00 AMX-08." in lines
-    assert "Le priorità: T1; T2; T3." in lines  # three, not five
-    assert "Ciclo: fase follicolare. energia in salita" in lines
-    assert "Il focus della settimana: AMEXIO e CV" in lines
-    assert lines[-1] == "E tu, July, oggi come stai?"
+def test_the_morning_message_is_the_day_in_time_order_then_what_matters_and_the_cycle():
+    note = build_briefing(_state("2026-11-30"))
+    assert note["title"] == "Buongiorno Giulia · lunedì 30 novembre"
+    assert note["text"] == (
+        "Buongiorno Giulia, lunedì 30.\n\n"
+        "Tutto il giorno: Deadline Betsy\n"
+        "09:00 Applied GenAI\n"
+        "13:00 AMEXIO · AMX-09 + AMX-10 parte 1\n\n"
+        "La cosa che conta oggi: Betsy · G00 Foundations (era per il 28/11).\n"
+        "Ciclo: fase ovulatoria (stima). Picco di energia: chiamate, presentazioni, cose sociali.")
 
 
-def test_sunday_has_no_work_and_asks_for_next_weeks_focus():
-    text = build_briefing(_state("2026-11-29", events=[]), {"this_focus": "", "next_focus": ""})["text"]
-    assert text.startswith("Oggi è domenica")
-    assert "Blocchi" not in text and "priorità" not in text
-    assert "Su cosa ti vuoi concentrare la settimana prossima?" in text
-    answered = build_briefing(_state("2026-11-29", events=[]), {"this_focus": "", "next_focus": "Betsy"})["text"]
-    assert "settimana prossima?" not in answered
+def test_a_deadline_within_a_week_is_named_and_a_far_one_is_not():
+    soon = build_briefing(_state("2026-11-30", tasks=[{"title": "G01", "deadline": "2026-12-05"}]))["text"]
+    assert "La cosa che conta oggi: G01 (scade il 5/12)." in soon
+    far = build_briefing(_state("2026-11-30", tasks=[{"title": "G03", "deadline": "2026-12-18"}]))["text"]
+    assert "La cosa che conta oggi: G03." in far
+
+
+def test_two_overlapping_events_are_flagged_but_a_block_a_lezione_is_not():
+    events = [_event("2026-11-30", "09:00", "12:00", "Applied GenAI"),
+              _event("2026-11-30", "09:00", "10:00", "TALK PORTFOGLIO"),
+              _event("2026-11-30", "10:00", "12:00", "AMEXIO a lezione · AMX-08")]
+    text = build_briefing(_state("2026-11-30", events=events))["text"]
+    assert "⚠ «TALK PORTFOGLIO» delle 09:00 è sopra «Applied GenAI»." in text
+    assert text.count("⚠") == 1
 
 
 def test_an_empty_day_says_so_and_missing_parts_are_left_out():
-    text = build_briefing(_state("2026-11-25", events=[], blocks=[], tasks=[], cycle=None))["text"]
-    assert text.splitlines() == ["Oggi non hai impegni fissi in calendario.", morning_line(date(2026, 11, 25)),
-                                 "E tu, July, oggi come stai?"]
+    text = build_briefing(_state("2026-11-25", events=[], tasks=[], cycle=None))["text"]
+    assert text == "Buongiorno Giulia, mercoledì 25.\n\nOggi il calendario è vuoto."
 
 
-def test_the_closing_line_is_dannis_and_changes_from_day_to_day():
-    first = build_briefing(_state("2026-11-24"))["text"].splitlines()[-2]
-    second = build_briefing(_state("2026-11-25"))["text"].splitlines()[-2]
-    assert first in MORNING_LINES and second in MORNING_LINES and first != second
-    assert build_briefing(_state("2026-11-24"))["text"] == build_briefing(_state("2026-11-24"))["text"]  # same day, same text
+def test_sunday_is_rest_without_a_task_to_push():
+    text = build_briefing(_state("2026-11-29", events=[]))["text"]
+    assert "Oggi è domenica: riposo." in text and "La cosa che conta" not in text
 
 
-def test_a_low_yesterday_is_named_in_the_morning():
-    low = build_briefing(_state("2026-11-24"), None, {"yesterday": {"energy": 2, "sleep": 5, "note": ""}})["text"]
-    assert "Ieri eri a 2/5" in low
-    fine = build_briefing(_state("2026-11-24"), None, {"yesterday": {"energy": 4, "sleep": 8, "note": ""}})["text"]
-    assert "Ieri" not in fine
+def test_the_old_noise_is_gone():
+    text = build_briefing(_state("2026-11-30"), {"this_focus": "AMEXIO"}, {"yesterday": {"energy": 1}})["text"]
+    for gone in ("Domani", "Blocchi proposti", "Le priorità", "focus", "come stai", "Ieri"):
+        assert gone not in text
+    assert len(text.splitlines()) <= 10

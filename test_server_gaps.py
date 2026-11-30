@@ -44,7 +44,7 @@ def test_a_mail_or_fitbit_failure_leaves_the_briefing_working(tmp_path):
 
     _, http = app_with(tmp_path, mail=broken_mail, fitbit=BrokenFitbit())
     text = http.get("/api/briefing").json()["text"]
-    assert "Gmail" not in text and "Fitbit" not in text and text.endswith("oggi come stai?")
+    assert "Gmail" not in text and "Fitbit" not in text and text.startswith("Buongiorno Giulia")
 
 
 def test_a_fitbit_night_without_sleep_or_efficiency_is_never_invented(tmp_path):
@@ -291,9 +291,9 @@ def test_fitbit_endpoints_when_not_configured_or_failing(tmp_path):
 def test_mail_is_read_once_per_ten_minutes(tmp_path):
     reads = []
     _, http = app_with(tmp_path, mail=lambda since: reads.append(since) or [])
-    http.get("/api/briefing")
-    http.get("/api/briefing")
-    assert len(reads) == 1
+    http.get("/api/state")
+    http.get("/api/state")
+    assert len(reads) == 1  # the Home reads the mail (D2-078: the morning message no longer does)
 
 
 def test_get_mood_with_a_diary(tmp_path):
