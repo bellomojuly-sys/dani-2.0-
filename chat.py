@@ -236,11 +236,13 @@ def chat_turn(client, context, state, history, message, move_schema=None, task_s
                 parsed.append((call, json.loads(call.function.arguments or "{}")))
             except ValueError:
                 raise ValueError("the model sent arguments that are not JSON") from None
-        for call, arguments in parsed:
-            slot = wanted.get(call.function.name)
-            if slot is not None:
-                return {"text": text, "move": None, "task": None, "plan": None, "mood": None, "delete": None,
-                        "done": None, slot: arguments, "reads": reads}
+        actions = {wanted[call.function.name]: arguments for call, arguments in reversed(parsed)
+                   if call.function.name in wanted}  # reversed: the first call of a kind wins
+        if actions:
+            # D2-086: the model may do two things at once ("sono stanca, ho chiuso G00" =
+            # record_mood + mark_done); every action of the answer comes back, none is lost.
+            return {"text": text, "move": None, "task": None, "plan": None, "mood": None, "delete": None,
+                    "done": None, **actions, "reads": reads}
         asked = [(call, arguments) for call, arguments in parsed if call.function.name in read_tools]
         if not asked:
             if not text:
@@ -259,7 +261,12 @@ def chat_turn(client, context, state, history, message, move_schema=None, task_s
         })
         for call_id, (call, arguments) in zip(ids, asked):
             name = call.function.name
-            result = read_tools[name][1](arguments if isinstance(arguments, dict) else {})
+            try:
+                result = read_tools[name][1](arguments if isinstance(arguments, dict) else {})
+            except (RuntimeError, ValueError, OSError) as failure:
+                # D2-086: one source that fails (a Notion page not shared, the calendar down)
+                # must not kill the whole answer: the model gets the error and goes on.
+                result = {"error": f"{name} failed: {failure}"}
             messages.append({
                 "role": "tool",
                 "tool_call_id": call_id,

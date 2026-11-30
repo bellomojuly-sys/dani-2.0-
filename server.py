@@ -526,7 +526,11 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
                 )
         except ValueError as problem:
             raise HTTPException(status_code=502, detail=str(problem))
+        except RuntimeError as failure:  # one of our sources, not the model (D2-086: say which)
+            print(f"chat failed: {failure!r}")
+            raise HTTPException(status_code=502, detail=f"una fonte non ha risposto: {failure}")
         except Exception as failure:  # the provider or the network
+            print(f"chat failed: {failure!r}")
             raise HTTPException(status_code=502, detail=f"modello non disponibile: {type(failure).__name__}")
         if turn.get("mood") is not None:
             # Her own words about how she feels: saved in Dani's diary, nothing else is touched.
@@ -538,6 +542,10 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
             except RuntimeError as failure:
                 return {"reply": f"Non riesco a salvare nel diario: {failure}.", "reads": turn["reads"]}
             text = turn["text"] or f"Segnato: energia {saved.energy}/5."
+            if turn.get("done") is not None:
+                # D2-086: she said how she feels AND what she closed: both are done.
+                answer = mark_tasks_done({**turn, "text": text}, state)
+                return {**answer, "mood": saved.model_dump()}
             return {"reply": text, "mood": saved.model_dump(), "reads": turn["reads"]}
         if turn.get("done") is not None:
             return mark_tasks_done(turn, state)
