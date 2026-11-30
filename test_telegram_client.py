@@ -42,10 +42,11 @@ def test_errors_never_show_the_token():
 
 
 def test_read_update_knows_text_voice_and_buttons_and_ignores_the_rest():
-    assert read_update({"message": {"chat": {"id": 42}, "text": "ciao"}}) == {"kind": "text", "chat_id": "42", "text": "ciao"}
+    assert read_update({"update_id": 7, "message": {"chat": {"id": 42}, "text": "ciao"}}) == {
+        "kind": "text", "chat_id": "42", "text": "ciao", "update_id": 7}
     assert read_update({"message": {"chat": {"id": 42}, "voice": {"file_id": "v1"}}})["file_id"] == "v1"
     button = read_update({"callback_query": {"id": "q1", "data": "c:a1", "message": {"chat": {"id": 42}}}})
-    assert button == {"kind": "button", "chat_id": "42", "callback_id": "q1", "data": "c:a1"}
+    assert button == {"kind": "button", "chat_id": "42", "callback_id": "q1", "data": "c:a1", "update_id": None}
     assert read_update({"message": {"chat": {"id": 42}, "sticker": {}}}) is None
     assert read_update({"edited_message": {}}) is None
 

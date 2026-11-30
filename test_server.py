@@ -1308,3 +1308,17 @@ def test_a_failing_source_is_named_not_called_the_model(tmp_path):
     response = http.post("/api/chat", json={"message": "ciao", "history": []})
     assert response.status_code == 502
     assert response.json()["detail"] == "una fonte non ha risposto: Google Calendar answered HTTP 500"
+
+
+# --- D2-087: Telegram's repeats of a slow answer are dropped ----------------------------
+
+
+def test_the_same_telegram_update_sent_seven_times_gets_one_answer(tmp_path):
+    rig, tg = Rig(tmp_path), FakeTelegram()
+    chat = FakeChat("Ecco la settimana.")
+    http = TestClient(create_app(rig.live, rig.done.append, chat, None, None, rig.path, web_dir=None, telegram=tg))
+    for _ in range(7):
+        assert _post(http, {"update_id": 501, "message": {"chat": {"id": 42}, "text": "pianifichiamo la settimana"}}).json() == {"ok": True}
+    assert [text for text, _ in tg.sent] == ["Ecco la settimana."]
+    _post(http, {"update_id": 502, "message": {"chat": {"id": 42}, "text": "e domani?"}})
+    assert len(tg.sent) == 2  # a new update is answered

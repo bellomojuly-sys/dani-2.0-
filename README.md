@@ -164,6 +164,7 @@ Full roadmap with every microphase: [`docs/ROADMAP.md`](docs/ROADMAP.md). Study 
 | D2-084 | The tasks she closed in the last 7 days are in every chat prompt | Built 🟡 30 Nov |
 | D2-085 | Dani searches and reads her whole Notion (what she shares with the integration), read-only | Built 🟡 30 Nov |
 | D2-086 | A failing source no longer kills the answer; mood and finished tasks in one message are both saved | Built 🟡 30 Nov |
+| D2-087 | One Telegram message, one answer: repeats of a slow update are dropped | Built 🟡 30 Nov |
 | D2-072 | Calendar page like Google Calendar: day / 3 days / week / month, any week, drag to move (preview → yes), event card | Built 🟡 26 Nov |
 | D2-054 | Whisper live; phone audio sent as `.m4a` | Done 23 Nov |
 | D2-038 | Online on Render | After the demo (secrets on Render) |
