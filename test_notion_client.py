@@ -444,3 +444,29 @@ def test_set_status_refuses_an_unknown_status_and_a_wrong_read_back():
         set_status("tok", "p", "Archived", http=lambda *a: {})
     with pytest.raises(RuntimeError, match="Status = Waiting"):
         set_status("tok", "p", "Waiting", http=lambda *a: {"properties": {"Status": {"select": {"name": "Done"}}}})
+
+
+# --- D2-084: what she closed in the last days -------------------------------------------
+
+
+def test_recent_done_asks_for_done_tasks_edited_since_the_date_newest_first():
+    from datetime import date
+
+    from notion_client import query_recent_done
+
+    seen = {}
+
+    def http(url, headers, body):
+        seen.update(url=url, body=body)
+        return {"results": [
+            {"last_edited_time": "2026-11-30T18:02:00.000Z",
+             "properties": {"Task Name": {"title": [{"plain_text": "Betsy · G00 Foundations"}]},
+                            "Area": {"select": {"name": "University"}}}},
+            {"last_edited_time": "2026-11-29T10:00:00.000Z", "properties": {"Task Name": {"title": []}}},  # no title: skipped
+        ]}
+
+    assert query_recent_done("tok", "db1", date(2026, 11, 23), http=http) == [
+        {"title": "Betsy · G00 Foundations", "area": "University", "done": "2026-11-30"}]
+    assert seen["url"].endswith("/databases/db1/query")
+    assert {"property": "Status", "select": {"equals": "Done"}} in seen["body"]["filter"]["and"]
+    assert {"timestamp": "last_edited_time", "last_edited_time": {"on_or_after": "2026-11-23"}} in seen["body"]["filter"]["and"]

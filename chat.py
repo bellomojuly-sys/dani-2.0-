@@ -43,6 +43,10 @@ def describe_state(state):
         for event in later:
             when = "all day" if event["all_day"] else f"{_clock(event['start'])}-{_clock(event['end'])}"
             lines.append(f"- {event['start'][:10]} {when} [{event['calendar']}] {event['title']}")
+    done = state.get("recent_done") or []
+    if done:
+        lines.append("Closed in the last 7 days (Done in Notion, the date is the last edit): what she already finished:")
+        lines += [f"- {row['done']} {row['title']}" + (f" ({row['area']})" if row.get("area") else "") for row in done]
     lines.append(f"Open tasks, most important first (showing {min(len(state['tasks']), MAX_TASKS)} of {len(state['tasks'])}; "
                  "t1, t2... is the task reference):")
     for number, task in enumerate(state["tasks"][:MAX_TASKS], 1):

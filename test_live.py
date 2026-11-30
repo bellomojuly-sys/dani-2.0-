@@ -218,3 +218,25 @@ def test_one_calendar_read_covers_two_weeks_and_only_the_shown_week_is_events():
     assert [e["title"] for e in state["events"]] == ["giorno 10", "giorno 16"]
     assert [e["title"] for e in state["later_events"]] == ["giorno 17"]  # a hidden event stays hidden
     assert [e.title for e in live.events] == ["giorno 10", "giorno 16"]  # every other check keeps the shown week
+
+
+# --- D2-084: the tasks she closed this week ---------------------------------------------
+
+
+def test_recent_done_is_read_with_the_tasks_and_a_failure_keeps_the_last_list():
+    asked, answers = [], iter([[{"title": "G00", "area": "University", "done": "2026-11-09"}], RuntimeError("502")])
+
+    def recent(since):
+        asked.append(since)
+        answer = next(answers)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    live = Live(lambda: list(TASKS), _events, _reverse_priority, clock=lambda: NOW, fetch_recent_done=recent)
+    live.refresh("notion")
+    assert asked == [date(2026, 11, 3)]  # seven days back
+    live.refresh("notion")
+    state = live.state(UserSettings())
+    assert state["recent_done"] == [{"title": "G00", "area": "University", "done": "2026-11-09"}]
+    assert state["sources"]["notion"]["ok"] is True  # the open tasks still came

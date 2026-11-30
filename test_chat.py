@@ -315,3 +315,13 @@ def test_replanning_is_a_whole_plan_never_one_move():
     rule = write_rule(can_move=True, can_task=False, can_plan=True)
     assert "never answer with one move: use propose_plan for the whole period" in rule
     assert "ripianificami la settimana" in rule
+
+
+def test_what_she_closed_this_week_is_in_the_prompt():
+    from chat import describe_state
+
+    state = {"now": "2026-11-30T21:00:00+01:00", "days": ["2026-12-01"], "events": [], "blocks": [], "tasks": [],
+             "recent_done": [{"title": "Betsy · G00 Foundations", "area": "University", "done": "2026-11-30"}]}
+    text = describe_state(state)
+    assert "Closed in the last 7 days" in text and "- 2026-11-30 Betsy · G00 Foundations (University)" in text
+    assert "Closed in the last 7 days" not in describe_state({**state, "recent_done": []})

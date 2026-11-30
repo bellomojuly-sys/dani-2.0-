@@ -132,6 +132,29 @@ def query_open_tasks(token, database_id, http=post_json):
         cursor = answer["next_cursor"]
 
 
+def query_recent_done(token, database_id, since, http=post_json):
+    """D2-084: the tasks marked Done since ``since`` (a date), newest first.
+
+    Notion has no "done on" date, so the page's last edit stands for it: a task
+    edited after it was closed shows the later date. Returns plain dicts
+    {"title", "area", "done"} for the prompt; a bad row is skipped, not fatal,
+    because this list is context, not something Dani acts on.
+    """
+    body = {"filter": {"and": [
+        {"property": "Status", "select": {"equals": "Done"}},
+        {"timestamp": "last_edited_time", "last_edited_time": {"on_or_after": since.isoformat()}},
+    ]}, "sorts": [{"timestamp": "last_edited_time", "direction": "descending"}], "page_size": 100}
+    answer = http(f"{API}/databases/{database_id}/query", _headers(token), body)
+    done = []
+    for page in answer.get("results", []):
+        props = page.get("properties", {})
+        title = _plain_text((props.get("Task Name") or {}).get("title") or [])
+        if title:
+            done.append({"title": title, "area": _select_name(props.get("Area") or {}),
+                         "done": (page.get("last_edited_time") or "")[:10]})
+    return done
+
+
 def create_task(token, database_id, title, area=None, deadline=None, duration_minutes=None, http=post_json):
     """Create one task page in the Tasks database and return it as a typed Task.
 
