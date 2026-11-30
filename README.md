@@ -152,20 +152,21 @@ Full roadmap with every microphase: [`docs/ROADMAP.md`](docs/ROADMAP.md). Study 
 | D2-068 | Priority asked only on her action (the restart cost 15k tokens each time) | Built 🟡 24 Nov |
 | D2-071 | A plan in one message, day by day with all her events, verdict computed by code, one "Conferma tutto" (Telegram and app) | Built 🟡 26 Nov `efb49fb` |
 | D2-073 | Dani proposes to delete events (up to 10, never shifts or lessons); deleted only after "Cancella" | Built 🟡 26 Nov |
-| D2-074 | The plan message opens with Dani's reasoning, whole (what is behind, the focus and why, what slips); the day list is cut first | Built 🟡 30 Nov `d5b4086` |
-| D2-075 | Telegram gets clean text: no raw `**`, `#` or backticks | Built 🟡 30 Nov `2461581` |
-| D2-076 | The chat sees every open task (status, estimate) and the week after the shown one | Built 🟡 30 Nov `42a0730` |
-| D2-077 | Her real "ripianificameli" of 29 Nov as an evaluation (`python3 evals.py --replan`); the planning rule asks for the reasoning in her planner's order | Built 🟡 30 Nov; deepseek-flash 0/3 before, 4/6 after |
-| D2-078 | A short morning message: the day, the one task that matters, overlaps, the cycle phase | Built 🟡 30 Nov `3d0b38d` |
-| D2-079 | "Ho finito X": Dani marks those tasks Done in Notion at once, with "Annulla" (app and Telegram) | Built 🟡 30 Nov |
-| D2-080 | Week review by code (old blocks, empty days, deadlines without a block) after "ho finito" and with the evening check-in; Dani proposes the week again and Conferma tutto also removes the old blocks | Built 🟡 30 Nov |
-| D2-081 | Home: Oggi, Priorità and Mail first; mail in reading order (scuola, risposte, persone, newsletter) with the reason | Built 🟡 30 Nov |
-| D2-082 | "Ripianificami la settimana" is always a whole plan (routed by code), sees the week review and removes the old blocks; blocks start at 09:30 | Built 🟡 30 Nov |
-| D2-084 | The tasks she closed in the last 7 days are in every chat prompt | Built 🟡 30 Nov |
-| D2-085 | Dani searches and reads her whole Notion (what she shares with the integration), read-only | Built 🟡 30 Nov |
-| D2-086 | A failing source no longer kills the answer; mood and finished tasks in one message are both saved | Built 🟡 30 Nov |
-| D2-087 | One Telegram message, one answer: repeats of a slow update are dropped | Built 🟡 30 Nov |
-| D2-088 | The plan opens with three short lines, always the same form (Questa settimana / Slitta / Fatto) | Built 🟡 30 Nov |
+| D2-074 | The plan message opens with Dani's reasoning, whole (what is behind, the focus and why, what slips); the day list is cut first | ✅ 30 Nov |
+| D2-075 | Telegram gets clean text: no raw `**`, `#` or backticks | ✅ 30 Nov |
+| D2-076 | The chat sees every open task (status, estimate) and the week after the shown one | ✅ 30 Nov |
+| D2-077 | Her real "ripianificameli" of 29 Nov as an evaluation (`python3 evals.py --replan`); the planning rule asks for the reasoning in her planner's order | ✅ 30 Nov |
+| D2-078 | A short morning message: the day, the one task that matters, overlaps, the cycle phase | ✅ 30 Nov |
+| D2-079 | "Ho finito X": Dani marks those tasks Done in Notion at once, with "Annulla" (app and Telegram) | ✅ 30 Nov |
+| D2-080 | Week review by code (old blocks, empty days, deadlines without a block) after "ho finito" and with the evening check-in; Dani proposes the week again and Conferma tutto also removes the old blocks | ✅ 30 Nov |
+| D2-081 | Home: Oggi, Priorità and Mail first; mail in reading order (scuola, risposte, persone, newsletter) with the reason | ✅ 30 Nov |
+| D2-082 | "Ripianificami la settimana" is always a whole plan (routed by code), sees the week review and removes the old blocks; blocks start at 09:30 | ✅ 30 Nov |
+| D2-083 | Voice messages understood (no code needed: the miss of 30 Nov ran on the old version) | ✅ 30 Nov |
+| D2-084 | The tasks she closed in the last 7 days are in every chat prompt | ✅ 30 Nov |
+| D2-085 | Dani searches and reads her whole Notion (what she shares with the integration), read-only | ✅ 30 Nov |
+| D2-086 | A failing source no longer kills the answer; mood and finished tasks in one message are both saved | ✅ 30 Nov |
+| D2-087 | One Telegram message, one answer: repeats of a slow update are dropped | ✅ 30 Nov |
+| D2-088 | The plan opens with three short lines, always the same form (Questa settimana / Slitta / Fatto) | ✅ 30 Nov |
 | D2-072 | Calendar page like Google Calendar: day / 3 days / week / month, any week, drag to move (preview → yes), event card | Built 🟡 26 Nov |
 | D2-054 | Whisper live; phone audio sent as `.m4a` | Done 23 Nov |
 | D2-038 | Online on Render | After the demo (secrets on Render) |
