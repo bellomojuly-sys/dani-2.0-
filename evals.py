@@ -9,6 +9,7 @@ fact when it contains any of them, case-insensitively.
     python3 evals.py                 # asks the real model once per question
     python3 evals.py --plan          # D2-059: the planning cases, checked on the blocks
     python3 evals.py --replan        # D2-077: her real "ripianificameli" of 29 Nov, three runs
+    python3 evals.py --done          # D2-079: does "ho finito X" mark the right tasks? three runs
     python3 evals.py --model M --base-url URL --key-env NAME   # measure another model
 
 The command builds the prompt exactly like the dashboard chat (chat_reply on
@@ -171,6 +172,75 @@ def replan_problems(turn, events, now):
     return problems
 
 
+# --- D2-079: does Dani mark the right tasks? Her kind of sentences, checked by code ------
+
+DONE_TASKS = [  # open tasks as in her Notion, anonymised for the public repository
+    "Betsy · BT-011 Teoria: cos'è un agente (lettura + appunti)",
+    "Betsy · BT-012 Teoria: tool calling e function schema",
+    "Betsy · BT-013 Build: il primo agente legge il menu",
+    "Betsy · G01 One agent",
+    "AMEXIO · BE-07 Mappa l'output dell'analisi sull'input di ingest",
+    "AMEXIO · BE-17b Integrare con la piattaforma del team",
+    "AMEXIO · Integrare il database del team",
+    "AMEXIO · Integrare la dashboard di monitoring",
+    "Candidatura portale A (working student AI)",
+    "Candidatura portale B (automation)",
+    "Candidatura portale C (AI internship)",
+]
+# Each sentence with the tasks it covers, decided before running the model.
+# An empty set means: mark nothing (too vague, or not about finishing work).
+DONE_CASES = [
+    {"question": "Ho chiuso tutta la teoria di G01.", "expected": {"BT-011", "BT-012"}},
+    {"question": "Ho mandato le candidature A e B.", "expected": {"portale A", "portale B"}},
+    {"question": "Finito BE-07, finalmente.", "expected": {"BE-07"}},
+    {"question": "Fatto il primo agente, legge il menu e funziona!", "expected": {"BT-013"}},
+    {"question": "Ho integrato il database del team, domani passo alla dashboard.", "expected": {"database del team"}},
+    {"question": "Oggi ho finito con AMEXIO.", "expected": set()},
+    {"question": "Oggi sono stanca morta.", "expected": set()},
+]
+
+
+def done_state(now="2026-12-01T20:00:00+01:00"):
+    """A state with DONE_TASKS as her open tasks, in the order the model sees them (t1, t2, ...)."""
+    tasks = [{"id": f"id{n}", "title": title, "area": "University", "deadline": None, "priority": None,
+              "status": "Not Started", "duration_minutes": None} for n, title in enumerate(DONE_TASKS, 1)]
+    return {"now": now, "days": [now[:10]], "events": [], "blocks": [], "tasks": tasks, "cycle": None}
+
+
+def done_problems(turn, tasks, expected):
+    """What is wrong with the tasks a turn marked (empty list = it passes).
+
+    ``expected`` holds one marker per task that must be marked (a piece of its
+    title); every other task must stay open. With an empty ``expected`` no
+    mark_done may happen at all.
+    """
+    from done_tasks import build_done, task_refs
+
+    if turn.get("done") is None:
+        return [f"marked nothing, expected {sorted(expected)}"] if expected else []
+    if not expected:
+        return ["marked tasks, but this sentence should mark nothing (ask or just answer)"]
+    try:
+        marked = [task["title"] for task in build_done(turn["done"], task_refs(tasks))]
+    except ValueError as problem:
+        return [f"the call was refused: {problem}"]
+    missing = [marker for marker in sorted(expected) if not any(marker in title for title in marked)]
+    extra = [title for title in marked if not any(marker in title for marker in expected)]
+    return [f"missing: {marker}" for marker in missing] + [f"wrong: {title}" for title in extra]
+
+
+def run_done_evals(ask_turn, cases=DONE_CASES):
+    """``ask_turn(question) -> chat_turn result``; one row per case."""
+    tasks = done_state()["tasks"]
+    results = []
+    for case in cases:
+        turn = ask_turn(case["question"])
+        problems = done_problems(turn, tasks, case["expected"])
+        results.append({"question": case["question"], "answer": turn.get("text", ""),
+                        "passed": not problems, "missing": [[p] for p in problems]})
+    return results
+
+
 def fixture_state():
     """The dashboard state built from the saved fixtures at the fixed clock."""
     from dashboard import demo_sources
@@ -209,7 +279,19 @@ def main():  # pragma: no cover - the command calls the real model on purpose
     client = OpenAI(api_key=key, base_url=flag("--base-url", "https://api.deepseek.com"))
     model = flag("--model", "deepseek-flash")
     state = fixture_state()
-    if "--replan" in sys.argv:
+    if "--done" in sys.argv:
+        from chat import chat_turn
+        from done_tasks import MARK_DONE_SCHEMA
+        from mood import RECORD_MOOD_SCHEMA
+
+        state_done = done_state()
+        results = []
+        for number in range(1, int(flag("--runs", "3")) + 1):
+            for row in run_done_evals(lambda q: chat_turn(client, "", state_done, [], q, model=model,
+                                                          done_schema=MARK_DONE_SCHEMA,
+                                                          mood_schema=RECORD_MOOD_SCHEMA)):
+                results.append({**row, "question": f"run {number}: {row['question']}"})
+    elif "--replan" in sys.argv:
         from chat import chat_turn
         from propose import PROPOSE_PLAN_SCHEMA
 
