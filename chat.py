@@ -84,7 +84,9 @@ PLAN_RULE = (
 DONE_RULE = (
     "When she says she finished or closed something, call mark_done at once with the references of every "
     "open task her words cover (\"ho chiuso la teoria di G01\" covers the theory tasks of G01): this one is "
-    "written immediately and she can undo it, so do not ask first unless you are unsure which tasks she means."
+    "written immediately and she can undo it, so do not ask first unless you are unsure which tasks she means. "
+    "A sentence that names only a project or the day (\"per oggi basta con il progetto X\") says she stopped "
+    "working, not which tasks are finished: do not call mark_done, ask which ones she closed."
 )
 
 

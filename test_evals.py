@@ -146,3 +146,44 @@ def test_blocks_on_sunday_after_16_on_a_shift_day_and_in_the_past_fail():
     assert any("Betsy" in p and "giorno di turno" in p for p in problems)
     assert any("Betsy" in p and "Turno ristorante" in p for p in problems)
     assert any("Ieri" in p and "starts in the past" in p for p in problems)
+
+
+# --- D2-079: does Dani mark the right tasks? --------------------------------------------
+
+from evals import DONE_CASES, done_problems, done_state, run_done_evals  # noqa: E402
+
+TASKS_SEEN = done_state()["tasks"]
+
+
+def _marked(*refs):
+    return {"text": "", "done": {"tasks": list(refs)}}
+
+
+def test_the_right_tasks_pass():
+    assert done_problems(_marked("t1", "t2"), TASKS_SEEN, {"BT-011", "BT-012"}) == []
+    assert done_problems({"text": "Quali task di AMEXIO?", "done": None}, TASKS_SEEN, set()) == []
+
+
+def test_too_few_too_many_and_a_bad_reference_fail():
+    assert done_problems(_marked("t1"), TASKS_SEEN, {"BT-011", "BT-012"}) == ["missing: BT-012"]
+    assert done_problems(_marked("t1", "t2", "t4"), TASKS_SEEN, {"BT-011", "BT-012"}) == [
+        "wrong: Betsy · G01 One agent"]
+    assert done_problems(_marked("t99"), TASKS_SEEN, {"BT-011"})[0].startswith("the call was refused")
+
+
+def test_marking_when_nothing_should_be_marked_fails_and_so_does_marking_nothing():
+    assert done_problems(_marked("t5"), TASKS_SEEN, set()) == [
+        "marked tasks, but this sentence should mark nothing (ask or just answer)"]
+    assert done_problems({"text": "Brava!", "done": None}, TASKS_SEEN, {"BE-07"}) == ["marked nothing, expected ['BE-07']"]
+
+
+def test_every_expected_marker_names_exactly_one_open_task():
+    for case in DONE_CASES:
+        for marker in case["expected"]:
+            assert sum(marker in task["title"] for task in TASKS_SEEN) == 1, marker
+
+
+def test_the_harness_runs_every_case_with_a_fake_model():
+    rows = run_done_evals(lambda question: {"text": "ok", "done": None})
+    assert len(rows) == len(DONE_CASES)
+    assert [row["passed"] for row in rows] == [not case["expected"] for case in DONE_CASES]
