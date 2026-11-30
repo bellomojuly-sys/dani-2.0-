@@ -642,10 +642,27 @@ async function send(text) {
     sayAloud(answer.reply);
     if (answer.proposal) ({ task: addTaskProposal, delete: addDeleteProposal }[answer.proposal.kind] || addProposal)(answer.proposal);
     if (answer.plan) addPlanProposal(answer.plan);  // a whole plan, one yes (D2-071)
+    if (answer.undo) addUndo(answer.undo);  // tasks already marked Done, one tap to put them back (D2-079)
   } catch (failure) {
     waiting.remove();
     addMessage("note", `Dani non ha risposto: ${failure.message}`);
   }
+}
+
+// D2-079: Dani already marked these tasks Done in Notion; "Annulla" puts them back.
+function addUndo(record) {
+  const buttons = h("div", { class: "row" });
+  const close = (text) => { buttons.replaceChildren(h("span", { class: "meta" }, text)); };
+  buttons.append(h("button", { class: "btn ghost small", onclick: async () => {
+    close("Rimetto com'erano…");
+    try {
+      const done = await api("/api/undo", { method: "POST", json: { id: record.id } });
+      close(done.message);
+      poll();
+    } catch (failure) { close(`Non annullato: ${failure.message}`); }
+  } }, "Annulla"));
+  $("#messages").append(h("div", { class: "msg proposal" }, buttons));
+  $("#messages").scrollTop = $("#messages").scrollHeight;
 }
 
 // A move proposed by Dani: nothing is written until Conferma is pressed.

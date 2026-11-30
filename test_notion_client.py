@@ -418,3 +418,29 @@ def test_mood_rows_save_and_read_back_and_a_hand_broken_row_is_skipped():
                                     "Sleep": {"number": None}, "Note": {"rich_text": []}}}]}
     read = query_mood("tok", "db", date(2026, 11, 10), http=lambda url, h, body: rows)
     assert list(read) == [date(2026, 11, 24)] and read[date(2026, 11, 24)][0].note == "ok"
+
+
+# --- D2-079: set_status, used by "Annulla" --------------------------------------------
+
+
+def test_set_status_patches_only_the_status_and_reads_it_back():
+    from notion_client import set_status
+
+    seen = {}
+
+    def http(url, headers, body):
+        seen.update(url=url, body=body)
+        return {"properties": {"Status": {"select": {"name": "In Progress"}}}}
+
+    assert set_status("tok", "page-1", "In Progress", http=http) is True
+    assert seen["url"].endswith("/pages/page-1")
+    assert seen["body"] == {"properties": {"Status": {"select": {"name": "In Progress"}}}}
+
+
+def test_set_status_refuses_an_unknown_status_and_a_wrong_read_back():
+    from notion_client import set_status
+
+    with pytest.raises(ValueError):
+        set_status("tok", "p", "Archived", http=lambda *a: {})
+    with pytest.raises(RuntimeError, match="Status = Waiting"):
+        set_status("tok", "p", "Waiting", http=lambda *a: {"properties": {"Status": {"select": {"name": "Done"}}}})

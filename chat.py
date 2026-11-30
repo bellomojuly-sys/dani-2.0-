@@ -43,14 +43,15 @@ def describe_state(state):
         for event in later:
             when = "all day" if event["all_day"] else f"{_clock(event['start'])}-{_clock(event['end'])}"
             lines.append(f"- {event['start'][:10]} {when} [{event['calendar']}] {event['title']}")
-    lines.append(f"Open tasks, most important first (showing {min(len(state['tasks']), MAX_TASKS)} of {len(state['tasks'])}):")
-    for task in state["tasks"][:MAX_TASKS]:
+    lines.append(f"Open tasks, most important first (showing {min(len(state['tasks']), MAX_TASKS)} of {len(state['tasks'])}; "
+                 "t1, t2... is the task reference):")
+    for number, task in enumerate(state["tasks"][:MAX_TASKS], 1):
         details = [task["area"] or "no area", task["deadline"] or "no deadline", task["priority"] or "no priority"]
         if task.get("status") in STATUS_WORDS:
             details.append(STATUS_WORDS[task["status"]])
         if task.get("duration_minutes"):
             details.append(f"stima {task['duration_minutes']} min")
-        lines.append(f"- {task['title']} ({', '.join(details)})")
+        lines.append(f"- t{number}: {task['title']} ({', '.join(details)})")
     cycle = state.get("cycle")
     if cycle:
         lines.append(f"Cycle phase (estimate): {cycle['phase']}. {cycle['hint']}")
@@ -80,10 +81,17 @@ PLAN_RULE = (
 )
 
 
-def write_rule(can_move, can_task, can_plan=False, can_delete=False):
+DONE_RULE = (
+    "When she says she finished or closed something, call mark_done at once with the references of every "
+    "open task her words cover (\"ho chiuso la teoria di G01\" covers the theory tasks of G01): this one is "
+    "written immediately and she can undo it, so do not ask first unless you are unsure which tasks she means."
+)
+
+
+def write_rule(can_move, can_task, can_plan=False, can_delete=False, can_done=False):
     """The paragraph that tells the model what it may propose (never do)."""
     if not can_move and not can_task and not can_plan and not can_delete:
-        return NO_WRITE_RULE
+        return NO_WRITE_RULE + (" " + DONE_RULE if can_done else "")
     parts = ["You cannot change the calendar or Notion yourself."]
     if can_move:
         parts.append(
@@ -109,12 +117,14 @@ def write_rule(can_move, can_task, can_plan=False, can_delete=False):
         parts.append("You cannot change Notion.")
     if can_plan:
         parts.append("To add new blocks to her calendar, call propose_plan: she confirms each block. " + PLAN_RULE)
+    if can_done:
+        parts.append(DONE_RULE)
     parts.append("Never say a change is done.")
     return " ".join(parts)
 
 
 def build_chat_messages(context, state, history, message, can_move=False, can_task=False, can_plan=False,
-                        can_delete=False):
+                        can_delete=False, can_done=False):
     """Return the messages for the model: system prompt, recent turns, new message.
 
     ``can_move`` says whether the calendar is connected in writing: only then
@@ -131,7 +141,7 @@ def build_chat_messages(context, state, history, message, can_move=False, can_ta
     system = (
         PERSONA + "\n"
         "Use only the data below. If something is not in the data, say you do not know.\n"
-        + write_rule(can_move, can_task, can_plan, can_delete)
+        + write_rule(can_move, can_task, can_plan, can_delete, can_done)
         + "\n\n"
         + f"What Giulia told you about herself and her rules:\n{about_giulia}\n\n"
         f"{describe_state(state)}"
@@ -173,7 +183,7 @@ def _call_id(call, number):
 
 def chat_turn(client, context, state, history, message, move_schema=None, task_schema=None,
               model=MODEL, read_tools=None, max_rounds=MAX_ROUNDS, plan_schema=None, mood_schema=None,
-              delete_schema=None):
+              delete_schema=None, done_schema=None):
     """One turn in which the model may read (D2-056), then answer or propose.
 
     ``read_tools`` is {name: (schema, function)} (see reader.build_read_tools).
@@ -191,7 +201,7 @@ def chat_turn(client, context, state, history, message, move_schema=None, task_s
     one schema or read tool must be given.
     """
     read_tools = read_tools or {}
-    tools = [schema for schema in (move_schema, task_schema, plan_schema, mood_schema, delete_schema)
+    tools = [schema for schema in (move_schema, task_schema, plan_schema, mood_schema, delete_schema, done_schema)
              if schema is not None]
     tools += [schema for schema, _ in read_tools.values()]
     if not tools:
@@ -200,11 +210,12 @@ def chat_turn(client, context, state, history, message, move_schema=None, task_s
         context, state, history, message,
         can_move=move_schema is not None, can_task=task_schema is not None,
         can_plan=plan_schema is not None, can_delete=delete_schema is not None,
+        can_done=done_schema is not None,
     )
     if read_tools:
         messages[0]["content"] = messages[0]["content"].replace("Use only the data below.", READ_RULE, 1)
     wanted = {"propose_move": "move", "propose_task": "task", "propose_plan": "plan", "record_mood": "mood",
-              "propose_delete": "delete"}
+              "propose_delete": "delete", "mark_done": "done"}
     reads = []
     for _ in range(max_rounds):
         response = client.chat.completions.create(model=model, messages=messages, tools=tools)
@@ -221,13 +232,13 @@ def chat_turn(client, context, state, history, message, move_schema=None, task_s
             slot = wanted.get(call.function.name)
             if slot is not None:
                 return {"text": text, "move": None, "task": None, "plan": None, "mood": None, "delete": None,
-                        slot: arguments, "reads": reads}
+                        "done": None, slot: arguments, "reads": reads}
         asked = [(call, arguments) for call, arguments in parsed if call.function.name in read_tools]
         if not asked:
             if not text:
                 raise ValueError("the model returned an empty answer")
             return {"text": text, "move": None, "task": None, "plan": None, "mood": None, "delete": None,
-                    "reads": reads}
+                    "done": None, "reads": reads}
         ids = [_call_id(call, len(reads) + n) for n, (call, _) in enumerate(asked)]
         messages.append({
             "role": "assistant",

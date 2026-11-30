@@ -33,6 +33,7 @@ from pydantic import BaseModel, Field
 
 from delete_events import PROPOSE_DELETE_SCHEMA, DeleteProposal, build_delete_proposal, describe_delete
 from plan_message import PlanProposal, describe_plan, plan_reasoning, verdict
+from done_tasks import MARK_DONE_SCHEMA, DoneRecord, DoneTask, build_done, describe_done, task_refs
 from propose import (
     PROPOSE_MOVE_SCHEMA,
     PROPOSE_TASK_SCHEMA,
@@ -49,7 +50,7 @@ from propose import (
     event_refs,
 )
 
-from chat import chat_reply, chat_turn, speech_to_text
+from chat import MAX_TASKS, chat_reply, chat_turn, speech_to_text
 from context import combine
 from focus import focus_prompt
 from briefing import build_briefing
@@ -157,8 +158,10 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
                settings_path=SETTINGS_FILE, web_dir="web", delete_event=None, move_event=None,
                create_block=None, create_task=None, read_tools=None, usage_log=None, life=None,
                week_focus=None, send_note=None, character=None, mood_log=None, telegram=None,
-               caller=None, memory=None, mail=None, fitbit=None):
+               caller=None, memory=None, mail=None, fitbit=None, set_status=None):
     """Build the app. mark_done(task_id) performs the Notion write;
+    set_status(task_id, status) puts a task back (D2-079: with it, the chat may
+    mark tasks Done from her words, and "Annulla" undoes it);
     chat_client / voice_client are OpenAI-style clients or None (= not set up);
     pin, when set, must come in the X-Dani-Pin header of every /api request;
     delete_event(event), move_event(event, start, end) and
@@ -405,6 +408,30 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
         remember("log_message", "app", "assistant", answer.get("reply", ""))
         return answer
 
+    def mark_tasks_done(turn, state):
+        """D2-079: her words named finished tasks; mark them Done now, keep the undo."""
+        refs = task_refs(state["tasks"][:MAX_TASKS])
+        try:
+            chosen = build_done(turn["done"], refs)
+        except ValueError as problem:
+            return {"reply": f"Non ho segnato niente: {problem}.", "reads": turn["reads"]}
+        marked, failed = [], []
+        for task in chosen:
+            try:
+                mark_done(task["id"])
+                marked.append(DoneTask(id=task["id"], title=task["title"], status=task["status"]))
+            except RuntimeError:
+                failed.append(task["title"])
+        live.refresh("notion")
+        record = DoneRecord(id=uuid.uuid4().hex[:8], tasks=marked)
+        text = describe_done(record, failed) if marked else "Non sono riuscita a segnare niente in Notion."
+        if turn["text"]:
+            text = turn["text"] + "\n\n" + text
+        if not marked:
+            return {"reply": text, "reads": turn["reads"]}
+        proposals[record.id] = record
+        return {"reply": text, "undo": record.model_dump(), "reads": turn["reads"]}
+
     def chat_answer(body: ChatBody):
         if chat_client is None:
             raise HTTPException(status_code=503, detail="chat non configurata: manca DEEPSEEK_API_KEY")
@@ -426,7 +453,7 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
                         "say what is at risk before it slips and propose what to move):\n" + "\n".join(lines))
         try:
             if move_event is None and create_task is None and create_block is None and delete_event is None \
-                    and not read_tools and mood_log is None:
+                    and not read_tools and mood_log is None and set_status is None:
                 return {"reply": chat_reply(chat_client, context, state, body.history, body.message)}
             turn = chat_turn(
                 chat_client, context, state, body.history, body.message,
@@ -436,6 +463,7 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
                 plan_schema=PROPOSE_PLAN_SCHEMA if create_block is not None else None,
                 mood_schema=RECORD_MOOD_SCHEMA if mood_log is not None else None,
                 delete_schema=PROPOSE_DELETE_SCHEMA if delete_event is not None else None,
+                done_schema=MARK_DONE_SCHEMA if set_status is not None else None,
             )
         except ValueError as problem:
             raise HTTPException(status_code=502, detail=str(problem))
@@ -452,6 +480,8 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
                 return {"reply": f"Non riesco a salvare nel diario: {failure}.", "reads": turn["reads"]}
             text = turn["text"] or f"Segnato: energia {saved.energy}/5."
             return {"reply": text, "mood": saved.model_dump(), "reads": turn["reads"]}
+        if turn.get("done") is not None:
+            return mark_tasks_done(turn, state)
         if turn.get("plan") is not None:
             # A plan: read the whole period, check every block, show them. Nothing is written here.
             try:
@@ -805,6 +835,24 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
         proposals.pop(body.id, None)
         return {"ok": True}
 
+    @api.post("/undo")
+    def post_undo(body: ProposalBody):
+        """D2-079 "Annulla": every task Dani marked Done goes back to its old status."""
+        record = proposals.get(body.id)
+        if not isinstance(record, DoneRecord):
+            raise HTTPException(status_code=404, detail="niente da annullare")
+        failed = []
+        for task in record.tasks:
+            try:
+                set_status(task.id, task.status)
+            except (RuntimeError, ValueError):
+                failed.append(task.title)
+        del proposals[body.id]
+        live.refresh("notion")
+        if failed:
+            return {"ok": False, "message": "Non sono riuscita a rimettere: " + "; ".join(failed) + "."}
+        return {"ok": True, "message": "Annullato: i task sono tornati com'erano."}
+
     @api.post("/transcribe")
     async def post_transcribe(request: Request):
         """The body is the raw recording (no form), its type in Content-Type."""
@@ -920,6 +968,9 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
             proposal_id = answer["proposal"]["id"]
             tell(answer["reply"], [("Cancella", f"c:{proposal_id}"), ("Annulla", f"r:{proposal_id}")])
             return
+        if answer.get("undo"):
+            tell(answer["reply"], [("Annulla", f"u:{answer['undo']['id']}")])
+            return
         if answer.get("plan"):
             plan_id = answer["plan"]["id"]
             tell(answer["reply"], [("Conferma tutto", f"c:{plan_id}"), ("Cambia qualcosa", f"m:{plan_id}")])
@@ -981,6 +1032,8 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
                     done = post_confirm(ProposalBody(id=proposal_id))
                     text = done.get("message") or (
                         "Fatto, riletto dal calendario." if done.get("read_back") else "Scritto; la rilettura non lo trova ancora.")
+                elif action == "u":
+                    text = post_undo(ProposalBody(id=proposal_id))["message"]
                 elif action == "m":
                     post_reject(ProposalBody(id=proposal_id))
                     text = "Dimmi cosa cambiare, a voce o per scritto: ti rimando il piano."
@@ -1136,6 +1189,7 @@ if __name__ == "__main__":  # pragma: no cover
     from models import AMSTERDAM
     from notion_client import create_task as notion_create_task
     from notion_client import mark_done as notion_mark_done
+    from notion_client import set_status as notion_set_status
     from notion_client import page_text, query_open_tasks, query_projects
     from notion_client import query_usage, save_usage
     from reader import build_read_tools, parse_pages
@@ -1169,6 +1223,7 @@ if __name__ == "__main__":  # pragma: no cover
         fetch_tasks, fetch_events = demo_sources()
         clock = lambda: datetime.combine(date(2026, 11, 10), datetime.now(AMSTERDAM).time(), tzinfo=AMSTERDAM)
         mark_done = lambda task_id: True  # demo: nothing is written to Notion
+        set_status = lambda task_id, status: True
         settings_path = "data/demo-settings.json"
     else:
         env = load_settings()
@@ -1179,6 +1234,7 @@ if __name__ == "__main__":  # pragma: no cover
         fetch_events = lambda start, end: read_calendars(env["ics_urls"], start, end)
         clock = lambda: datetime.now(AMSTERDAM)
         mark_done = lambda task_id: notion_mark_done(env["notion_token"], task_id)
+        set_status = lambda task_id, status: notion_set_status(env["notion_token"], task_id, status)
         create_task = lambda title, area, deadline, duration: notion_create_task(
             env["notion_token"], env["notion_database_id"], title,
             area=area, deadline=deadline, duration_minutes=duration)
@@ -1401,7 +1457,8 @@ if __name__ == "__main__":  # pragma: no cover
                      delete_event=delete_event, move_event=move_event, create_block=create_block,
                      create_task=create_task, read_tools=read_tools, usage_log=usage_log, life=life,
                      week_focus=week_focus, send_note=send_note, character=character, mood_log=mood_log,
-                     telegram=telegram, caller=caller, memory=memory, mail=mail, fitbit=fitbit)
+                     telegram=telegram, caller=caller, memory=memory, mail=mail, fitbit=fitbit,
+                     set_status=set_status)
     # Started after the app exists: after_refresh uses app.state.tick.
     threading.Thread(target=refresh_forever, args=(live, settings_path), kwargs={"after": after_refresh}, daemon=True).start()
     print(f"Dani dashboard on http://{host}:{port}" + (" (demo data)" if demo else ""))

@@ -1072,3 +1072,72 @@ def test_a_broken_memory_never_stops_dani(tmp_path):
     http = TestClient(create_app(rig.live, rig.done.append, FakeChat("Eccomi."), None, None, rig.path,
                                  web_dir=None, memory=Broken()))
     assert http.post("/api/chat", json={"message": "ciao", "history": []}).json()["reply"] == "Eccomi."
+
+
+# --- D2-079: "ho finito X" marks the tasks Done, with Annulla ------------------------
+
+
+def _done_app(tmp_path, rounds, telegram=None):
+    from test_chat import ScriptedChat
+
+    rig, statuses = Rig(tmp_path), []
+    chat = ScriptedChat(rounds)
+    app = create_app(rig.live, rig.done.append, chat, None, None, rig.path, web_dir=None, telegram=telegram,
+                     set_status=lambda task_id, status: statuses.append((task_id, status)))
+    return rig, statuses, chat, TestClient(app)
+
+
+def test_her_words_mark_the_named_tasks_done_and_annulla_puts_them_back(tmp_path):
+    rig, statuses, chat, http = _done_app(tmp_path, [("Brava.", [("mark_done", '{"tasks": ["t1"]}')])])
+    first = rig.http.get("/api/state").json()["tasks"][0]
+    body = http.post("/api/chat", json={"message": "ho chiuso la teoria", "history": []}).json()
+    assert any(tool["function"]["name"] == "mark_done" for tool in chat.requests[0]["tools"])
+    assert "- t1: " in chat.requests[0]["messages"][0]["content"]
+    assert rig.done == [first["id"]]  # written at once, no Conferma (her decision b)
+    assert body["reply"] == f"Brava.\n\nSegnato come fatto in Notion:\n• {first['title']}"
+    undone = http.post("/api/undo", json={"id": body["undo"]["id"]}).json()
+    assert undone == {"ok": True, "message": "Annullato: i task sono tornati com'erano."}
+    assert statuses == [(first["id"], first["status"])]
+    assert http.post("/api/undo", json={"id": body["undo"]["id"]}).status_code == 404  # once
+
+
+def test_a_reference_that_is_not_an_open_task_marks_nothing(tmp_path):
+    rig, statuses, _, http = _done_app(tmp_path, [("", [("mark_done", '{"tasks": ["t99"]}')])])
+    body = http.post("/api/chat", json={"message": "ho finito tutto", "history": []}).json()
+    assert body["reply"] == "Non ho segnato niente: non trovo il task 't99' tra quelli aperti."
+    assert rig.done == [] and "undo" not in body
+
+
+def test_a_failed_write_is_named_and_nothing_to_undo_when_all_fail(tmp_path):
+    from test_chat import ScriptedChat
+
+    def refuse(task_id):
+        raise RuntimeError("Notion did not confirm")
+
+    rig = Rig(tmp_path)
+    chat = ScriptedChat([("", [("mark_done", '{"tasks": ["t1"]}')])])
+    http = TestClient(create_app(rig.live, refuse, chat, None, None, rig.path, web_dir=None,
+                                 set_status=lambda *a: True))
+    body = http.post("/api/chat", json={"message": "fatto", "history": []}).json()
+    assert body["reply"] == "Non sono riuscita a segnare niente in Notion." and "undo" not in body
+
+
+def test_without_set_status_the_chat_cannot_mark_tasks(tmp_path):
+    from test_chat import ScriptedChat
+
+    rig = Rig(tmp_path)
+    chat = ScriptedChat([("Ok.", [])])
+    http = TestClient(create_app(rig.live, rig.done.append, chat, None, None, rig.path, web_dir=None,
+                                 create_task=lambda *a: None))
+    http.post("/api/chat", json={"message": "ho finito", "history": []})
+    assert all(tool["function"]["name"] != "mark_done" for tool in chat.requests[0]["tools"])
+
+
+def test_on_telegram_the_answer_has_annulla_and_the_button_undoes(tmp_path):
+    tg = FakeTelegram()
+    rig, statuses, _, http = _done_app(tmp_path, [("", [("mark_done", '{"tasks": ["t1"]}')])], telegram=tg)
+    _post(http, {"message": {"chat": {"id": 42}, "text": "ho chiuso G00"}})
+    text, buttons = tg.sent[-1]
+    assert text.startswith("Segnato come fatto in Notion:") and buttons[0][0] == "Annulla"
+    _post(http, {"callback_query": {"id": "q", "data": buttons[0][1], "message": {"chat": {"id": 42}}}})
+    assert len(statuses) == 1 and tg.answers[-1] == "Annullato: i task sono tornati com'erano."
