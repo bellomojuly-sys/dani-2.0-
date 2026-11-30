@@ -132,6 +132,29 @@ def query_open_tasks(token, database_id, http=post_json):
         cursor = answer["next_cursor"]
 
 
+def query_recent_done(token, database_id, since, http=post_json):
+    """D2-084: the tasks marked Done since ``since`` (a date), newest first.
+
+    Notion has no "done on" date, so the page's last edit stands for it: a task
+    edited after it was closed shows the later date. Returns plain dicts
+    {"title", "area", "done"} for the prompt; a bad row is skipped, not fatal,
+    because this list is context, not something Dani acts on.
+    """
+    body = {"filter": {"and": [
+        {"property": "Status", "select": {"equals": "Done"}},
+        {"timestamp": "last_edited_time", "last_edited_time": {"on_or_after": since.isoformat()}},
+    ]}, "sorts": [{"timestamp": "last_edited_time", "direction": "descending"}], "page_size": 100}
+    answer = http(f"{API}/databases/{database_id}/query", _headers(token), body)
+    done = []
+    for page in answer.get("results", []):
+        props = page.get("properties", {})
+        title = _plain_text((props.get("Task Name") or {}).get("title") or [])
+        if title:
+            done.append({"title": title, "area": _select_name(props.get("Area") or {}),
+                         "done": (page.get("last_edited_time") or "")[:10]})
+    return done
+
+
 def create_task(token, database_id, title, area=None, deadline=None, duration_minutes=None, http=post_json):
     """Create one task page in the Tasks database and return it as a typed Task.
 
@@ -446,3 +469,71 @@ def save_mood(token, database_id, day, mood, page_id=None, create=post_json, upd
     else:
         page = update(f"{API}/pages/{page_id}", _headers(token), {"properties": properties})
     return page["id"]
+
+
+# --- D2-085: her whole Notion, read-only ------------------------------------------
+
+MAX_SEARCH = 20
+MAX_ROWS = 60
+
+
+def _object_title(obj):
+    """The title of a page (its title property) or of a database (its title)."""
+    if obj.get("object") == "database":
+        return _plain_text(obj.get("title") or [])
+    for prop in (obj.get("properties") or {}).values():
+        if prop.get("type") == "title":
+            return _plain_text(prop.get("title") or [])
+    return ""
+
+
+def search(token, query, http=post_json):
+    """Pages and databases shared with the integration whose title matches ``query``.
+
+    Returns [{"id", "kind" ("page" or "database"), "title", "edited"}], at most
+    MAX_SEARCH. What Dani can find is exactly what Giulia shared with the
+    integration in Notion: that sharing is the boundary.
+    """
+    body = {"query": query, "page_size": MAX_SEARCH,
+            "sort": {"direction": "descending", "timestamp": "last_edited_time"}}
+    answer = http(f"{API}/search", _headers(token), body)
+    found = []
+    for obj in answer.get("results", []):
+        if obj.get("object") not in ("page", "database") or obj.get("archived") or obj.get("in_trash"):
+            continue
+        found.append({"id": obj["id"], "kind": obj["object"], "title": _object_title(obj) or "(senza titolo)",
+                      "edited": (obj.get("last_edited_time") or "")[:10]})
+    return found
+
+
+def _value(prop):
+    """One property as short text (select, status, date, number, checkbox, text)."""
+    kind = prop.get("type")
+    if kind in ("select", "status"):
+        return (prop.get(kind) or {}).get("name") or ""
+    if kind == "multi_select":
+        return ", ".join(option.get("name", "") for option in prop.get("multi_select") or [])
+    if kind == "date":
+        return ((prop.get("date") or {}).get("start") or "")[:10]
+    if kind == "number":
+        return "" if prop.get("number") is None else f"{prop['number']:g}"
+    if kind == "checkbox":
+        return "sì" if prop.get("checkbox") else ""
+    if kind in ("rich_text", "title"):
+        return _plain_text(prop.get(kind) or [])
+    return ""
+
+
+def database_rows(token, database_id, http=post_json, limit=MAX_ROWS):
+    """The rows of a database as short lines "Title — Prop: value; ...", newest edit first."""
+    body = {"page_size": min(limit, 100), "sorts": [{"timestamp": "last_edited_time", "direction": "descending"}]}
+    answer = http(f"{API}/databases/{database_id}/query", _headers(token), body)
+    lines = []
+    for page in answer.get("results", [])[:limit]:
+        props = page.get("properties") or {}
+        title = _object_title(page) or "(senza titolo)"
+        details = [f"{name}: {_value(prop)}" for name, prop in props.items()
+                   if prop.get("type") != "title" and _value(prop)]
+        lines.append(title + (" — " + "; ".join(details) if details else ""))
+    return lines
+

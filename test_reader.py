@@ -125,3 +125,46 @@ def test_parse_pages_reads_env_and_refuses_typos():
 def test_due_before_includes_the_day_itself(tools):
     # Mutation testing (25 Nov) found that "<=" could become "<" unnoticed.
     assert [r["title"] for r in tools["read_tasks"]({"due_before": "2026-11-28"})] == ["AMX-16 preview"]
+
+
+# --- D2-085: search her whole Notion, read what was found ------------------------------
+
+
+def _notion_tools():
+    from reader import build_read_tools
+
+    searched = []
+
+    def search(query):
+        searched.append(query)
+        return [{"id": "p1", "kind": "page", "title": "Betsy roadmap", "edited": "2026-11-30"},
+                {"id": "d1", "kind": "database", "title": "Portfolio MA-AAI", "edited": "2026-11-29"}]
+
+    tools = build_read_tools(lambda s, e: [], lambda: [], pages={"piano di vita": "life"},
+                             fetch_text=lambda page_id: f"text of {page_id}",
+                             search=search, fetch_rows=lambda database_id: [f"row of {database_id}"])
+    return tools, searched
+
+
+def test_search_then_read_a_found_page_or_database():
+    tools, searched = _notion_tools()
+    search, read = tools["search_notion"][1], tools["read_page"][1]
+    assert read({"id": "p1"}) == {"error": "give a page name from the list or an id that search_notion returned"}
+    assert [row["id"] for row in search({"query": " betsy "})] == ["p1", "d1"] and searched == ["betsy"]
+    assert read({"id": "p1"}) == {"id": "p1", "text": "text of p1"}
+    assert read({"id": "d1"}) == {"id": "d1", "rows": ["row of d1"]}
+    assert read({"name": "Piano di vita"}) == {"name": "Piano di vita", "text": "text of life"}
+
+
+def test_a_guessed_id_or_bad_arguments_are_refused():
+    tools, _ = _notion_tools()
+    search, read = tools["search_notion"][1], tools["read_page"][1]
+    assert "error" in read({"id": "invented"}) and "error" in read({"page": "x"})
+    assert "error" in search({"query": 3}) and "error" in search({"q": "x"})
+
+
+def test_without_search_the_old_allow_list_tool_stays():
+    from reader import build_read_tools
+
+    tools = build_read_tools(lambda s, e: [], lambda: [], pages={"piano di vita": "life"}, fetch_text=lambda i: "t")
+    assert "search_notion" not in tools and "piano di vita" in str(tools["read_page"][0])

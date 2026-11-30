@@ -52,6 +52,7 @@ A terminal program where one LLM chooses between three Python tools and returns 
 | 2026-11-10 | Dani may write in my real calendars, only as: the model proposes (`propose_move`), code checks (fixed calendars refused, overlaps flagged), I confirm, one occurrence is changed without notifications and read back | "Move this session" is the core use and my sessions are in my real calendars; the model itself has no tool that writes |
 | 2026-11-30 | Keep DeepSeek (`deepseek-flash`); fix what the code did to its answer instead of moving to Claude | On my real data the model already reasoned like a planner; the code cut its reasoning to 300 characters, showed raw Markdown and hid 7 of my tasks. Full text: `docs/DECISION-LOG-D2-077-deepseek.md` |
 | 2026-11-30 | When I say I finished something, Dani marks those tasks Done in Notion at once and shows "Annulla" (my choice b); every other write still waits for my Conferma | One field, my own tasks, read back, fully reversible: a wrong guess costs one tap. Full text: `docs/DECISION-LOG-D2-079-mark-done.md` |
+| 2026-11-30 | Dani may search and read everything I share with its Notion integration, not only an allow-list | The sharing in Notion is the boundary I already control; read-only; an id is accepted only if search returned it. Full text: `docs/DECISION-LOG-D2-085-whole-notion.md` |
 
 ## How to run
 
@@ -160,6 +161,8 @@ Full roadmap with every microphase: [`docs/ROADMAP.md`](docs/ROADMAP.md). Study 
 | D2-080 | Week review by code (old blocks, empty days, deadlines without a block) after "ho finito" and with the evening check-in; Dani proposes the week again and Conferma tutto also removes the old blocks | Built 🟡 30 Nov |
 | D2-081 | Home: Oggi, Priorità and Mail first; mail in reading order (scuola, risposte, persone, newsletter) with the reason | Built 🟡 30 Nov |
 | D2-082 | "Ripianificami la settimana" is always a whole plan (routed by code), sees the week review and removes the old blocks; blocks start at 09:30 | Built 🟡 30 Nov |
+| D2-084 | The tasks she closed in the last 7 days are in every chat prompt | Built 🟡 30 Nov |
+| D2-085 | Dani searches and reads her whole Notion (what she shares with the integration), read-only | Built 🟡 30 Nov |
 | D2-072 | Calendar page like Google Calendar: day / 3 days / week / month, any week, drag to move (preview → yes), event card | Built 🟡 26 Nov |
 | D2-054 | Whisper live; phone audio sent as `.m4a` | Done 23 Nov |
 | D2-038 | Online on Render | After the demo (secrets on Render) |
