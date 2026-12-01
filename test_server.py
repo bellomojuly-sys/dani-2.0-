@@ -1322,3 +1322,33 @@ def test_the_same_telegram_update_sent_seven_times_gets_one_answer(tmp_path):
     assert [text for text, _ in tg.sent] == ["Ecco la settimana."]
     _post(http, {"update_id": 502, "message": {"chat": {"id": 42}, "text": "e domani?"}})
     assert len(tg.sent) == 2  # a new update is answered
+
+
+# --- D2-089: the morning message from Dani's own clock -----------------------------------
+
+
+def test_the_minute_clock_sends_the_briefing_at_0630_once(tmp_path):
+    rig, tg = Rig(tmp_path), FakeTelegram()
+    dawn = NOW.replace(hour=6, minute=0, second=10)
+    rig.live.clock = lambda: dawn
+    app = create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None, telegram=tg)
+    for minute in range(1, 30):  # 06:01 ... 06:29: nothing yet
+        app.state.tick(dawn + timedelta(minutes=minute))
+    assert not any(text.startswith("Buongiorno") for text, _ in tg.sent)
+    at_0630 = NOW.replace(hour=6, minute=30, second=10)
+    rig.live.clock = lambda: at_0630
+    app.state.tick(at_0630)
+    assert [text for text, _ in tg.sent if text.startswith("Buongiorno")] != []
+    for minute in range(1, 120):  # the rest of the morning: never a second one
+        app.state.tick(at_0630 + timedelta(minutes=minute))
+    assert sum(text.startswith("Buongiorno") for text, _ in tg.sent) == 1
+
+
+def test_a_restart_after_0630_does_not_send_the_briefing_again(tmp_path):
+    rig, tg = Rig(tmp_path), FakeTelegram()
+    ten = NOW.replace(hour=10, minute=0, second=0)
+    rig.live.clock = lambda: ten  # Render restarts at 10:00: the briefing went out at 06:30
+    app = create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None, telegram=tg)
+    for minute in range(1, 60):
+        app.state.tick(ten + timedelta(minutes=minute))
+    assert not any(text.startswith("Buongiorno") for text, _ in tg.sent)
