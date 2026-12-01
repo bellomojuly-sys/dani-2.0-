@@ -46,11 +46,10 @@ vecchia non si può più rileggere).
 - [ ] **Create cronjob** → URL `https://dani-2-0.onrender.com/healthz` → ogni **10 minuti** → salva.
       (Senza questo, alle 6:45 Render dorme e la chiamata non parte.)
 
-## 4. GitHub — il briefing delle 6:30 (3 min) · Safari, sito desktop
-- [ ] github.com/bellomojuly-sys/dani-2.0-/settings/secrets/actions → *New repository secret*:
-  - `DANI_URL` = `https://dani-2-0.onrender.com`
-  - `DANI_PIN` = il tuo PIN
-- [ ] (Prova) **Actions** → *Morning briefing* → **Run workflow**: il briefing arriva su Telegram.
+## 4. Il briefing delle 6:30 — niente da fare
+Dal 1 dicembre (D2-089) lo manda Dani alle 6:30 con il suo orologio interno, tenuta
+sveglia dal pinger del punto 3. La sveglia di GitHub è stata tolta: partiva con ore di
+ritardo. (I secret `DANI_URL` e `DANI_PIN` su GitHub non servono più: puoi cancellarli.)
 
 ## 5. Supabase — la memoria (5 min) · Safari
 - [ ] supabase.com → accedi (anche con GitHub) → **New project** → nome `dani`,

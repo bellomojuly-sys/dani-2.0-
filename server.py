@@ -58,6 +58,7 @@ from context import combine
 from focus import focus_prompt
 from briefing import build_briefing
 from reminders import plan_day_messages
+
 from mood import RECORD_MOOD_SCHEMA, mood_prompt
 from forecast import forecast
 from wake import snooze_messages, stopped_message
@@ -79,6 +80,8 @@ from store import (
     unhide_event,
     write_settings,
 )
+
+BRIEFING_HOUR, BRIEFING_MINUTE = 6, 30  # D2-089: the morning message, sent by the minute clock
 
 REFRESH_SECONDS = 60
 
@@ -1163,13 +1166,21 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
 
         The day's reminders are recomputed from the calendar each time and only
         those in (last minute, now] go out, so a restart neither loses nor
-        repeats them. The morning briefing still comes from its schedule."""
+        repeats them. At 06:30 it sends the morning briefing (D2-089)."""
         now = now or live.clock()
         wake_calls(now)
         if not telegram_active():
             return 0
         last = clock_state["last"]
         clock_state["last"] = now
+        briefing_at = now.replace(hour=BRIEFING_HOUR, minute=BRIEFING_MINUTE, second=0, microsecond=0)
+        if last < briefing_at <= now:
+            # D2-089: the morning message from Dani's own clock. GitHub's schedule ran hours
+            # late; a restart after 06:30 starts its clock later, so it never sends twice.
+            try:
+                post_briefing_send()
+            except HTTPException as failure:
+                print(f"briefing not sent: {failure.detail}")
         hidden = {entry.key for entry in settings().hidden_events}
         day = [event for event in live.events if event.key not in hidden]
         midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
