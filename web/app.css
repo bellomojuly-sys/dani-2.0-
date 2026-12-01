@@ -263,3 +263,33 @@ width:min(448px,100%);padding:8px 16px 20px;font-family:Roboto,-apple-system,"Se
   .gc-sheet{align-items:flex-end;padding:0}
   .gc-card{border-radius:16px 16px 0 0;padding-bottom:calc(20px + env(safe-area-inset-bottom))}
 }
+
+/* competences (D2-094) */
+.comp-wheel svg{width:100%;height:auto;display:block}
+.comp-slice{cursor:pointer;outline:none}
+.comp-slice:hover path,.comp-slice:focus path{stroke:var(--plum-ink);stroke-opacity:1;stroke-width:2}
+.comp-slice.on path:first-child{stroke:var(--plum-ink);stroke-opacity:1;stroke-width:2.4}
+.comp-label{font-family:var(--font-sans);font-size:12.5px;font-weight:700;fill:var(--plum-ink)}
+.comp-level{font-weight:600;fill:var(--ink-3);font-size:11.5px}
+.comp-legend{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;color:var(--ink-2);margin-top:8px}
+.comp-legend .sw{display:inline-block;width:14px;height:14px;border-radius:4px;margin-right:6px;vertical-align:-2px}
+.sw.full{background:var(--berry)}.sw.goal{background:rgba(158,47,90,0.18);border:1px solid rgba(158,47,90,0.55)}.sw.todo{border:1.5px dashed var(--ink-3)}
+.comp-focus{padding:16px;border-radius:20px;background:rgba(255,255,255,0.5);border:1px solid rgba(255,255,255,0.8);margin-bottom:18px}
+.comp-focus-name{font-family:var(--font-serif);font-style:italic;font-size:30px;color:var(--berry);margin-bottom:8px}
+.comp-sub{margin-top:6px}
+.comp-check{width:24px;height:24px;flex-shrink:0;border-radius:50%;border:2px solid var(--berry);display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px}
+.comp-done .comp-check{background:var(--berry)}.comp-done .title{text-decoration:line-through;color:var(--ink-3)}
+.comp-table tbody tr{cursor:pointer}.comp-table tbody tr.on{background:rgba(255,255,255,0.55)}
+.comp-table tbody tr:focus-visible{outline:3px solid var(--berry-deep)}
+.comp-barcell{width:40%}
+.comp-bar{height:10px;border-radius:999px;background:rgba(158,47,90,0.16);overflow:hidden}
+.comp-bar span{display:block;height:100%;background:var(--berry);border-radius:999px}
+.comp-bar.todo{background:repeating-linear-gradient(90deg,rgba(107,79,94,0.25) 0 6px,transparent 6px 10px)}
+.comp-scale{margin-top:14px;font-size:13px}
+.comp-table th:nth-child(2),.comp-table td:nth-child(2){text-align:left}
+@media (max-width:900px){
+  .nav{overflow-x:auto;scrollbar-width:none}
+  .nav a{flex:1 0 auto}
+  .comp-wheel{margin:0 -14px}
+  .comp-label{font-size:17px}.comp-level{font-size:15px}
+}
