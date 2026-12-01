@@ -1115,13 +1115,15 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
         if update["chat_id"] != telegram["chat_id"]:
             return {"ok": True}  # Dani talks only to Giulia
         if update["kind"] == "button" and update["data"].startswith("e:"):
-            # A reminder's Fatto / Posticipa: her reaction is what Dani learns from.
+            # D2-090: a reminder's Fatto / Non fatto, saved with the moment she tapped it:
+            # the raw material of her habits. Old "Posticipa" buttons no longer do anything.
             _, event_id, reaction = (update["data"].split(":") + ["", ""])[:3]
-            if reaction in ("done", "snoozed") and event_id.isdigit():
-                remember("react", int(event_id), reaction, live.clock())
-                if reaction == "snoozed":
-                    queued.append((live.clock() + timedelta(minutes=15), "Te lo ricordo di nuovo, Chief: tocca a te."))
-            text = "Segnato. Brava." if reaction == "done" else "Ok, te lo ricordo tra 15 minuti."
+            now = live.clock()
+            if reaction in ("done", "not_done") and event_id.isdigit():
+                remember("react", int(event_id), reaction, now)
+                text = f"Segnato: fatto alle {now:%H:%M}. Brava." if reaction == "done" else "Segnato: non fatto."
+            else:
+                text = "Questo bottone non c'è più: usa Fatto o Non fatto."
             telegram["answer"](update["callback_id"], text)
             return {"ok": True}
         if update["kind"] == "button":
@@ -1189,7 +1191,7 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
         queued[:] = [(at, text) for at, text in queued if at > now]
         for message in planned:
             event_id = remember("log_event", message["kind"], message["title"][:120])
-            buttons = [("Fatto", f"e:{event_id}:done"), ("Posticipa 15'", f"e:{event_id}:snoozed")] \
+            buttons = [("Fatto", f"e:{event_id}:done"), ("Non fatto", f"e:{event_id}:not_done")] \
                 if event_id is not None and message["kind"] == "reminder" else None
             try:
                 tell(message["text"], buttons)

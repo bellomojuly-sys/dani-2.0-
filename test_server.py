@@ -962,6 +962,7 @@ def test_a_snooze_rings_her_at_once(tmp_path):
 class FakeMemory:
     def __init__(self):
         self.messages, self.events, self.reacted, self.measures, self.kv = [], [], [], [], {}
+        self.reacted_at = []
 
     def log_message(self, channel, role, content):
         self.messages.append((channel, role, content))
@@ -975,6 +976,7 @@ class FakeMemory:
 
     def react(self, event_id, reaction, at):
         self.reacted.append((event_id, reaction))
+        self.reacted_at.append(at)
 
     def put_measure(self, day, name, value, source):
         self.measures.append((name, value, source))
@@ -1001,7 +1003,7 @@ def test_conversations_are_remembered_and_telegram_history_survives_a_restart(tm
     assert {"role": "user", "content": "ho dormito male"} in sent  # read back from the memory, not lost
 
 
-def test_reminders_have_done_and_snooze_buttons_and_her_reaction_is_recorded(tmp_path):
+def test_reminders_have_done_and_not_done_buttons_and_her_reaction_is_recorded(tmp_path):
     from datetime import timedelta
 
     from models import Event
@@ -1015,11 +1017,24 @@ def test_reminders_have_done_and_snooze_buttons_and_her_reaction_is_recorded(tmp
         moment += timedelta(minutes=1)
         app.state.tick(moment)
     text, buttons = next((t, b) for t, b in tg.sent if b)
-    assert [label for label, _ in buttons] == ["Fatto", "Posticipa 15'"]
+    assert [label for label, _ in buttons] == ["Fatto", "Non fatto"]  # D2-090: no "Posticipa"
     http = TestClient(app)
     _post(http, {"callback_query": {"id": "q", "data": buttons[1][1], "message": {"chat": {"id": 42}}}})
-    assert memory.reacted[-1][1] == "snoozed" and tg.answers[-1].startswith("Ok, te lo ricordo")
+    assert memory.reacted[-1][1] == "not_done" and tg.answers[-1] == "Segnato: non fatto."
+    tapped = NOW.replace(hour=15, minute=7)
+    rig.live.clock = lambda: tapped
+    _post(http, {"callback_query": {"id": "q2", "data": buttons[0][1], "message": {"chat": {"id": 42}}}})
+    assert memory.reacted[-1][1] == "done" and memory.reacted_at[-1] == tapped  # the tap is when she did it
+    assert tg.answers[-1] == "Segnato: fatto alle 15:07. Brava."
     assert http.get("/api/memory/summary").json()["enabled"] is True
+
+
+def test_an_old_posticipa_button_saves_nothing_and_queues_nothing(tmp_path):
+    rig, memory, tg = Rig(tmp_path), FakeMemory(), FakeTelegram()
+    app = create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None, telegram=tg, memory=memory)
+    _post(TestClient(app), {"callback_query": {"id": "q", "data": "e:7:snoozed", "message": {"chat": {"id": 42}}}})
+    assert memory.reacted == [] and tg.answers[-1].startswith("Questo bottone non c'è più")
+    assert app.state.tick(NOW + timedelta(minutes=20)) == 0  # no "te lo ricordo" 15 minutes later
 
 
 def test_mail_and_sleep_stay_out_of_the_morning_message_and_a_short_night_reaches_the_chat(tmp_path):

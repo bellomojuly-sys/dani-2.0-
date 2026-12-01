@@ -75,7 +75,7 @@ class Memory:
         return row["id"] if row else None
 
     def react(self, event_id, reaction, at):
-        allowed = ("answered", "ignored", "done", "snoozed", "confirmed", "rejected", "awake", "no_answer")
+        allowed = ("answered", "ignored", "done", "not_done", "snoozed", "confirmed", "rejected", "awake", "no_answer")
         if reaction not in allowed:
             raise ValueError(f"unknown reaction {reaction!r}")
         self.http("PATCH", f"{self.base}/events?id=eq.{int(event_id)}", self.headers,
