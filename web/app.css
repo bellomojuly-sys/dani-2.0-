@@ -1,5 +1,5 @@
 /* Dani dashboard. Design tokens copied from the "Dani 2.0 App" mockup (render.py). */
-@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Manrope:wght@400;600;700&display=swap');
+/* The fonts are linked in index.html, next to this file, so they load in parallel instead of after it. */
 :root{--blush:#F4D3DA;--rose-quartz:#E8A9B8;--peony:#D46A8C;--berry:#9E2F5A;--berry-deep:#7A1F45;
 --plum-ink:#2B1A24;--ink-2:#5A3A4A;--ink-3:#6B4F5E;
 --cal-studio-bg:#F4D3DA;--cal-studio-dot:#9E2F5A;--cal-uni-bg:#EDE4F7;--cal-uni-dot:#6E4FA0;

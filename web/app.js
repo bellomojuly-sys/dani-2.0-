@@ -8,6 +8,7 @@ const WEEKDAYS = ["dom", "lun", "mar", "mer", "gio", "ven", "sab"];
 const MONTHS = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
 
 let state = null;            // the last answer of /api/state
+const SAVED_STATE = "dani-state";  // the last answer, kept on her device so the next open draws at once
 let showAllTasks = false;
 const pending = new Map();   // id -> timer: ticked, still inside the undo seconds
 const sent = new Set();      // ids already written, hidden until the server drops them
@@ -49,14 +50,20 @@ async function api(path, options = {}) {
   return response.json();
 }
 
+let polling = false;         // one /api/state at a time: a waking server must not pile them up
 async function poll() {
+  if (polling) return;
+  polling = true;
   try {
     state = await api("/api/state");
+    try { localStorage.setItem(SAVED_STATE, JSON.stringify(state)); } catch (_) { /* full or private mode: next open just waits */ }
     for (const id of [...sent]) if (!isListed(id)) sent.delete(id);
     render();
   } catch (failure) {
     $("#fresh").className = "fresh bad";
-    $("#fresh").textContent = `server non raggiungibile (${failure.message})`;
+    $("#fresh").textContent = (state ? `dati delle ${state.now.slice(11, 16)} · ` : "") + `server non raggiungibile (${failure.message})`;
+  } finally {
+    polling = false;
   }
 }
 
@@ -1003,5 +1010,36 @@ $("#save").addEventListener("click", saveSettings);
 $("#refresh-all").addEventListener("click", () => refresh("all"));
 $("#cycle-started").addEventListener("click", cycleStarted);
 setupChat();
-poll().then(route);
-setInterval(poll, POLL_MS);
+// Draw the last saved state at once, so the app is never blank while the server
+// wakes up (Render free can take a minute after a deploy); poll() then replaces it.
+// The service worker (sw.js) opens the app from the phone's copy; after a deploy
+// it says so once, and "Ricarica" loads the new version.
+if ("serviceWorker" in navigator) {
+  let told = false;
+  navigator.serviceWorker.addEventListener("message", (event) => {
+    if (event.data !== "dani-updated" || told) return;
+    told = true;
+    toast("C'è una versione nuova di Dani.", { action: "Ricarica", onAction: () => location.reload(), ms: 20000 });
+  });
+  navigator.serviceWorker.register("/sw.js").catch(() => { /* no copy: the app just loads from the network */ });
+}
+
+// After DOMContentLoaded, so calendar.js (loaded after this file) is there too.
+window.addEventListener("DOMContentLoaded", () => {
+  showSavedState();
+  route();
+  poll();
+  setInterval(poll, POLL_MS);
+});
+
+function showSavedState() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(SAVED_STATE) || "null"); } catch (_) { /* a broken copy is ignored */ }
+  if (!saved || !saved.sources || !saved.now) {
+    $("#fresh").textContent = "mi collego a Dani…";
+    return;
+  }
+  state = saved;
+  try { render(); } catch (_) { state = null; return; }  // an old shape from a previous version: wait for the server
+  $("#fresh").replaceChildren(`dati salvati delle ${state.now.slice(11, 16)}`, h("br"), " · mi collego a Dani…");
+}

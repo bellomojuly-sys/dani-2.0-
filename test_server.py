@@ -1,6 +1,7 @@
 """Every endpoint with fake sources, a fake Notion write and fake models."""
 
 import json
+import pathlib
 from datetime import datetime, timedelta
 
 import pytest
@@ -547,6 +548,26 @@ def test_the_page_and_its_code_are_never_served_from_an_old_cache(tmp_path):
     assert http.get("/").headers["cache-control"] == "no-cache"
     assert http.get("/app.js").headers["cache-control"] == "no-cache"
     assert "cache-control" not in http.get("/api/state").headers
+
+
+def test_the_service_worker_is_served_at_the_root_and_keeps_only_the_page_files(tmp_path):
+    """The app opens from the phone's copy (sw.js): it is served at / (its scope),
+    checked again on every open, and its copy lists only files that exist in
+    web/ — never /api, where her data and the PIN go."""
+    import re
+    web = pathlib.Path(__file__).parent / "web"
+    rig = Rig(tmp_path)
+    app = create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=str(web))
+    http = TestClient(app)
+    answer = http.get("/sw.js")
+    assert answer.status_code == 200
+    assert answer.headers["cache-control"] == "no-cache"
+    shell = re.search(r"const SHELL = \[(.*?)\];", answer.text).group(1)
+    paths = re.findall(r'"([^"]+)"', shell)
+    assert "/" in paths and "/app.js" in paths
+    for path in paths:
+        assert not path.startswith("/api")
+        assert path == "/" or (web / path.lstrip("/")).is_file(), path
 
 
 def test_the_life_page_goes_into_the_chat_prompt_and_its_status_into_the_state(tmp_path):
