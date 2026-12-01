@@ -17,7 +17,7 @@ create table if not exists events (
   kind text not null,               -- briefing | reminder | evening | wake_call | proposal | suggestion
   ref text not null default '',     -- what it is about (event title, proposal id, ...)
   detail jsonb not null default '{}',
-  reaction text,                    -- answered | ignored | done | snoozed | confirmed | rejected | awake | no_answer
+  reaction text,                    -- answered | ignored | done | not_done | snoozed | confirmed | rejected | awake | no_answer
   reacted_at timestamptz,
   agent text not null default 'dani'
 );

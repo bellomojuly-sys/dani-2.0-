@@ -251,7 +251,7 @@ def test_telegram_buttons_reject_confirm_errors_and_done(tmp_path):
     _post(http, {"callback_query": {"id": "q", "data": "c:none", "message": {"chat": {"id": 42}}}})
     assert tg.answers[-1].startswith("Non fatto")
     _post(http, {"callback_query": {"id": "q", "data": "e:3:done", "message": {"chat": {"id": 42}}}})
-    assert memory.reacted == [(3, "done")] and tg.answers[-1] == "Segnato. Brava."
+    assert memory.reacted == [(3, "done")] and tg.answers[-1].startswith("Segnato: fatto alle")
     _post(http, {"callback_query": {"id": "q", "data": "e:x:done", "message": {"chat": {"id": 42}}}})
     assert memory.reacted == [(3, "done")]  # a forged id records nothing
 
