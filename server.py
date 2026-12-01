@@ -61,6 +61,7 @@ from reminders import plan_day_messages
 
 from mood import RECORD_MOOD_SCHEMA, mood_prompt
 from forecast import forecast
+import competences
 from wake import snooze_messages, stopped_message
 from memory_store import reaction_summary
 from fitbit_client import authorize_url
@@ -173,7 +174,8 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
                settings_path=SETTINGS_FILE, web_dir="web", delete_event=None, move_event=None,
                create_block=None, create_task=None, read_tools=None, usage_log=None, life=None,
                week_focus=None, send_note=None, character=None, mood_log=None, telegram=None,
-               caller=None, memory=None, mail=None, fitbit=None, set_status=None):
+               caller=None, memory=None, mail=None, fitbit=None, set_status=None,
+               competences_path=None):
     """Build the app. mark_done(task_id) performs the Notion write;
     set_status(task_id, status) puts a task back (D2-079: with it, the chat may
     mark tasks Done from her words, and "Annulla" undoes it);
@@ -203,7 +205,9 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
     or None}: Dani phones her until she solves a calculation.
     memory (V1) is a memory_store.Memory: conversations, events with her
     reactions, daily measures; it never stops Dani when it fails. mail is
-    f(since) -> [message dicts] (read-only); fitbit is a fitbit_client.Fitbit."""
+    f(since) -> [message dicts] (read-only); fitbit is a fitbit_client.Fitbit.
+    competences_path (D2-093) is the competence map file; None = the one in
+    the repository."""
     proposals = {}  # id -> Proposal waiting for her Confirm; lost at restart on purpose
 
     def remember(method, *args):
@@ -726,6 +730,15 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
         except RuntimeError as failure:  # Notion refused or is down
             raise HTTPException(status_code=502, detail=str(failure))
         return {"enabled": True, **week_focus.status(live.clock().date())}
+
+    @api.get("/competences")
+    def get_competences():
+        """The competence map with today's focus (D2-093). Read from the file
+        at every call, so a measurement shows up without a restart."""
+        try:
+            return competences.summary(competences.load(competences_path or competences.COMPETENCES_FILE))
+        except ValueError as problem:
+            raise HTTPException(status_code=500, detail=str(problem))
 
     @api.get("/usage")
     def get_usage():
