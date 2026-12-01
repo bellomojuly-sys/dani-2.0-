@@ -1202,8 +1202,9 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
                 tell(text)
             except RuntimeError:
                 pass
-        if any(message["kind"] == "evening" for message in planned):
-            # D2-080: with the evening check-in, the week review and a new plan when something changed.
+        if now.weekday() == 6 and any(message["kind"] == "evening" for message in planned):
+            # D2-080: with the evening check-in, the week review and a new plan when something
+            # changed. D2-091: only on Sunday evening, her words: "dovrebbe mandarmelo solo la domenica".
             followup = review_and_replan("È sera: guardiamo i prossimi giorni.")
             if followup is not None:
                 try:
