@@ -1,6 +1,6 @@
 {
   "goal": "Colloquio da AI Engineer part-time (werkstudent / junior) il prima possibile",
-  "updated": "2026-12-01",
+  "updated": "2026-12-02",
   "scale": "0-10 conosco solo il nome · 20-30 lo spiego a parole mie · 40-50 lo uso con aiuto e capisco il codice · 60-70 lo costruisco da sola e faccio debug · 80-100 scelgo tra alternative e lo insegno",
   "sources": [
     "ML6 Junior AI Engineer (NL/BE): Python, software engineering, git, ML, agents, RAG, MCP",
@@ -15,15 +15,24 @@
       "name": "Python",
       "priority": 1,
       "target": 65,
-      "current": null,
-      "measured_on": null,
+      "current": 10,
+      "measured_on": "2026-12-02",
+      "subtopics": {
+        "tipi_strutture_dati": 10,
+        "flusso_funzioni": 15,
+        "classi_oop": 0,
+        "eccezioni": 5,
+        "moduli_pacchetti_venv": 10,
+        "file_json": 15,
+        "type_hints_pydantic": 10
+      },
       "why": "È il primo requisito in tutti gli annunci letti: senza Python leggibile e scritto da te non passi il colloquio tecnico. Tutte le altre aree si costruiscono sopra.",
       "course": {
         "name": "Python Essentials 1 e 2 (Python Institute, gratis su edube.org), poi esame PCEP e PCAP",
         "url": "https://edube.org"
       },
       "tasks": [
-        {"title": "Misurazione: domande aperte + esercizio a tempo senza AI", "done": false},
+        {"title": "Misurazione: domande aperte + esercizio a tempo senza AI", "done": true},
         {"title": "Corso Python Essentials 1 + certificazione PCEP", "done": false},
         {"title": "Corso Python Essentials 2 (OOP, moduli, eccezioni) + PCAP", "done": false},
         {"title": "Riscrivere da sola un modulo di Dani e spiegarlo riga per riga", "done": false}
@@ -34,12 +43,20 @@
       "name": "Fondamenta LLM e prompting",
       "priority": 2,
       "target": 65,
-      "current": null,
-      "measured_on": null,
+      "current": 25,
+      "measured_on": "2026-12-02",
+      "subtopics": {
+        "token_context_window": 50,
+        "sampling": 15,
+        "addestramento": 15,
+        "prompting": 15,
+        "output_strutturato_function_calling": 30,
+        "costi_latenza": 15
+      },
       "why": "Lo usi già tutti i giorni: va reso spiegabile al colloquio (token, sampling, context window, output strutturato).",
       "course": {"name": "Hugging Face LLM Course (gratis)", "url": "https://huggingface.co/learn/llm-course"},
       "tasks": [
-        {"title": "Misurazione: domande aperte senza AI", "done": false},
+        {"title": "Misurazione: domande aperte senza AI", "done": true},
         {"title": "Spiegare a voce token, temperatura, context window, output strutturato", "done": false}
       ]
     },
@@ -48,12 +65,19 @@
       "name": "Portfolio e colloquio",
       "priority": 3,
       "target": 60,
-      "current": null,
-      "measured_on": null,
+      "current": 30,
+      "measured_on": "2026-12-02",
+      "subtopics": {
+        "presentare_dani": 40,
+        "scelta_tecnica_alternativa": 30,
+        "problema_risolto": 15,
+        "domande_tipiche": 25
+      },
+      "english": {"estimated": "B1", "required": "B2"},
       "why": "Al colloquio ti chiedono di spiegare in inglese un progetto tuo: Dani e l'app Heemia sono la prova più forte, se li sai raccontare.",
       "course": null,
       "tasks": [
-        {"title": "Misurazione: presentare Dani in inglese in 3 minuti", "done": false},
+        {"title": "Misurazione: presentare Dani in inglese in 3 minuti", "done": true},
         {"title": "GitHub: README di Dani leggibile da un recruiter", "done": false}
       ]
     },
@@ -62,12 +86,20 @@
       "name": "Agent, tool use e MCP",
       "priority": 4,
       "target": 60,
-      "current": null,
-      "measured_on": null,
+      "current": 25,
+      "measured_on": "2026-12-02",
+      "subtopics": {
+        "loop_tool_use": 30,
+        "progettare_tool": 15,
+        "memoria_stato": 30,
+        "mcp": 15,
+        "agent_vs_workflow": 50,
+        "framework": 15
+      },
       "why": "ML6, EY e OWOW chiedono agent, tool use e MCP. Dani è già un agent: devi saper spiegare ogni pezzo del loop.",
       "course": {"name": "Hugging Face AI Agents Course (gratis)", "url": "https://huggingface.co/learn/agents-course"},
       "tasks": [
-        {"title": "Misurazione: spiegare il loop tool use di Dani senza appunti", "done": false},
+        {"title": "Misurazione: spiegare il loop tool use di Dani senza appunti", "done": true},
         {"title": "Costruire un piccolo server MCP", "done": false}
       ]
     },
@@ -76,12 +108,19 @@
       "name": "RAG e ricerca vettoriale",
       "priority": 5,
       "target": 60,
-      "current": null,
-      "measured_on": null,
+      "current": 0,
+      "measured_on": "2026-12-02",
+      "subtopics": {
+        "embedding_similarita": 5,
+        "chunking": 0,
+        "vector_db_pgvector": 0,
+        "ricerca_ibrida_reranking": 0,
+        "valutare_retrieval": 0
+      },
       "why": "Quasi tutti gli annunci GenAI chiedono pipeline RAG (embedding, chunking, pgvector).",
       "course": null,
       "tasks": [
-        {"title": "Misurazione: domande aperte senza AI", "done": false},
+        {"title": "Misurazione: domande aperte senza AI", "done": true},
         {"title": "Mini RAG su documenti tuoi con pgvector, con recall@k misurato", "done": false}
       ]
     },
@@ -90,12 +129,19 @@
       "name": "API e backend",
       "priority": 6,
       "target": 55,
-      "current": null,
-      "measured_on": null,
+      "current": 15,
+      "measured_on": "2026-12-02",
+      "subtopics": {
+        "http_rest": 5,
+        "json_validazione": 30,
+        "fastapi": 0,
+        "autenticazione_chiavi_api": 30,
+        "timeout_retry": 15
+      },
       "why": "Il lavoro vero è collegare l'AI ai sistemi esistenti: REST, JSON, FastAPI. Dani gira già su FastAPI.",
       "course": null,
       "tasks": [
-        {"title": "Misurazione: un endpoint FastAPI scritto da sola", "done": false}
+        {"title": "Misurazione: un endpoint FastAPI scritto da sola", "done": true}
       ]
     },
     {
