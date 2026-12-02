@@ -90,7 +90,7 @@ def build_briefing(state, focus=None, mood=None):
     today = state["today"]
     day = date.fromisoformat(today)
     title = f"Buongiorno Giulia · {WEEKDAYS[day.weekday()]} {day.day} {MONTHS[day.month - 1]}"
-    lines = [f"Buongiorno Giulia, {WEEKDAYS[day.weekday()]} {day.day}.", ""]
+    lines = []  # D2-100: the greeting is only in the title; Telegram and the app show title + text
     events = [row for row in state["events"] if row["start"][:10] == today]
     whole_day = [row for row in events if row["all_day"]]
     timed = sorted((row for row in events if not row["all_day"]), key=lambda row: row["start"])

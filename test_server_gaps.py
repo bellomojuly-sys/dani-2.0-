@@ -43,8 +43,9 @@ def test_a_mail_or_fitbit_failure_leaves_the_briefing_working(tmp_path):
             raise RuntimeError("Fitbit is not connected yet")
 
     _, http = app_with(tmp_path, mail=broken_mail, fitbit=BrokenFitbit())
-    text = http.get("/api/briefing").json()["text"]
-    assert "Gmail" not in text and "Fitbit" not in text and text.startswith("Buongiorno Giulia")
+    note = http.get("/api/briefing").json()
+    text = note["text"]
+    assert "Gmail" not in text and "Fitbit" not in text and note["title"].startswith("Buongiorno Giulia")
 
 
 def test_a_fitbit_night_without_sleep_or_efficiency_is_never_invented(tmp_path):
