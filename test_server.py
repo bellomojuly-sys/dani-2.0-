@@ -891,8 +891,9 @@ def test_a_voice_message_goes_through_whisper_and_a_proposal_comes_with_buttons(
 def test_the_minute_clock_sends_due_reminders_once_even_after_a_restart(tmp_path):
     from datetime import timedelta
 
-    rig, tg = Rig(tmp_path), FakeTelegram()  # NOW is 13:21; the fixture week has timed events
-    app = create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None, telegram=tg)
+    rig, tg, memory = Rig(tmp_path), FakeTelegram(), FakeMemory()  # NOW is 13:21; the fixture week has timed events
+    memory.kv["briefing_sent"] = NOW.date().isoformat()  # the 06:30 message already went out (D2-089)
+    app = create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None, telegram=tg, memory=memory)
     day_end = NOW.replace(hour=23, minute=59)
     sent = 0
     moment = NOW
@@ -902,7 +903,8 @@ def test_the_minute_clock_sends_due_reminders_once_even_after_a_restart(tmp_path
     assert sent == len(tg.sent) and sent >= 1
     assert any("com'è andata" in text for text, _ in tg.sent)
     rig.live.clock = lambda: day_end  # Render restarts at 23:59
-    again = create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None, telegram=FakeTelegram())
+    again = create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None, telegram=FakeTelegram(),
+                       memory=memory)
     assert again.state.tick(day_end + timedelta(seconds=30)) == 0  # nothing earlier is sent twice
 
 
@@ -1005,6 +1007,12 @@ class FakeMemory:
     def reactions(self, since):
         return [{"kind": k, "reaction": None} for k, _ in self.events]
 
+    def get(self, key):
+        return self.kv.get(key)
+
+    def put(self, key, value):
+        self.kv[key] = value
+
 
 def test_conversations_are_remembered_and_telegram_history_survives_a_restart(tmp_path):
     from test_chat import ScriptedChat
@@ -1030,6 +1038,7 @@ def test_reminders_have_done_and_not_done_buttons_and_her_reaction_is_recorded(t
     from models import Event
 
     rig, memory, tg = Rig(tmp_path), FakeMemory(), FakeTelegram()
+    memory.kv["briefing_sent"] = NOW.date().isoformat()  # the 06:30 message already went out (D2-089)
     rig.live.events = [Event(calendar="personale", title="Dentista", start=NOW.replace(hour=15, minute=0, second=0),
                              end=NOW.replace(hour=16, minute=0, second=0))]
     app = create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None, telegram=tg, memory=memory)
@@ -1389,11 +1398,52 @@ def test_the_minute_clock_sends_the_briefing_at_0630_once(tmp_path):
     assert sum(text.startswith("Buongiorno") for text, _ in tg.sent) == 1
 
 
+def _mornings(tg):
+    return [text for text, _ in tg.sent if text.startswith("Buongiorno")]
+
+
 def test_a_restart_after_0630_does_not_send_the_briefing_again(tmp_path):
-    rig, tg = Rig(tmp_path), FakeTelegram()
+    rig, tg, memory = Rig(tmp_path), FakeTelegram(), FakeMemory()
+    memory.kv["briefing_sent"] = NOW.date().isoformat()  # it went out at 06:30, before the restart
     ten = NOW.replace(hour=10, minute=0, second=0)
-    rig.live.clock = lambda: ten  # Render restarts at 10:00: the briefing went out at 06:30
-    app = create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None, telegram=tg)
+    rig.live.clock = lambda: ten  # Render restarts at 10:00
+    app = create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None, telegram=tg, memory=memory)
     for minute in range(1, 60):
         app.state.tick(ten + timedelta(minutes=minute))
-    assert not any(text.startswith("Buongiorno") for text, _ in tg.sent)
+    assert _mornings(tg) == []
+
+
+def test_asleep_at_0630_the_briefing_goes_out_at_the_first_awake_minute(tmp_path):
+    # Her case of 2 Dec: Render free slept at 06:30. Her words: "lo manda lo stesso".
+    rig, tg, memory = Rig(tmp_path), FakeTelegram(), FakeMemory()
+    late = NOW.replace(hour=10, minute=15, second=0)
+    rig.live.clock = lambda: late
+    app = create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None, telegram=tg, memory=memory)
+    app.state.tick(late)
+    assert len(_mornings(tg)) == 1
+    assert memory.kv["briefing_sent"] == NOW.date().isoformat()  # a restart today will know
+    for minute in range(1, 60):
+        app.state.tick(late + timedelta(minutes=minute))
+    assert len(_mornings(tg)) == 1
+
+
+def test_a_failed_briefing_is_tried_again_after_ten_minutes_not_every_minute(tmp_path):
+    rig, memory = Rig(tmp_path), FakeMemory()
+    tg, calls = FakeTelegram(), []
+
+    def flaky(text, buttons=None):
+        calls.append(text)
+        if len(calls) == 1:
+            raise RuntimeError("Telegram answered HTTP 502")
+        tg.sent.append((text, buttons))
+
+    tg["send"] = flaky
+    at = NOW.replace(hour=6, minute=30, second=10)
+    rig.live.clock = lambda: at
+    app = create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None, telegram=tg, memory=memory)
+    for minute in range(0, 10):  # 06:30 ... 06:39: one try, failed
+        app.state.tick(at + timedelta(minutes=minute))
+    assert len(calls) == 1 and _mornings(tg) == []
+    assert "briefing_sent" not in memory.kv
+    app.state.tick(at + timedelta(minutes=10))  # 06:40: the second try goes out
+    assert len(_mornings(tg)) == 1
