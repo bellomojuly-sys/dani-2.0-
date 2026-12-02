@@ -21,6 +21,7 @@ The chat itself never writes: it can only create a proposal.
 import os
 import sys
 import threading
+import traceback
 from collections import deque
 import time
 import uuid
@@ -83,6 +84,7 @@ from store import (
 )
 
 BRIEFING_HOUR, BRIEFING_MINUTE = 6, 30  # D2-089: the morning message, sent by the minute clock
+BRIEFING_WINDOW = timedelta(minutes=30)  # tried every minute from 06:30 until it goes out
 
 REFRESH_SECONDS = 60
 
@@ -1059,6 +1061,23 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
     queued = []            # (at, text) messages waiting for their time (wake follow-ups)
     clock_state = {"last": live.clock()}  # the last minute the clock already handled
 
+    def send_briefing_or_say_why(now):
+        """D2-089: one try at the morning message. A refused send (Telegram, the network) is
+        tried again next minute; any other failure is a bug in preparing it: she still gets
+        a short good morning that names the error, and the clock keeps running."""
+        try:
+            post_briefing_send()
+        except HTTPException as failure:
+            print(f"briefing not sent, trying again next minute: {failure.detail}")
+        except Exception as failure:
+            traceback.print_exc()
+            sent_briefings.add(now.date())
+            try:
+                tell("Buongiorno July. Non riesco a preparare il programma di oggi "
+                     f"({type(failure).__name__}: {failure}): guardalo nella dashboard.")
+            except RuntimeError:
+                pass
+
     def tell(text, buttons=None):
         telegram["send"](text, buttons)
 
@@ -1189,13 +1208,10 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
         last = clock_state["last"]
         clock_state["last"] = now
         briefing_at = now.replace(hour=BRIEFING_HOUR, minute=BRIEFING_MINUTE, second=0, microsecond=0)
-        if last < briefing_at <= now:
-            # D2-089: the morning message from Dani's own clock. GitHub's schedule ran hours
-            # late; a restart after 06:30 starts its clock later, so it never sends twice.
-            try:
-                post_briefing_send()
-            except HTTPException as failure:
-                print(f"briefing not sent: {failure.detail}")
+        if briefing_at <= now < briefing_at + BRIEFING_WINDOW and now.date() not in sent_briefings:
+            # D2-089: the morning message from Dani's own clock (GitHub's schedule ran hours late).
+            # Tried every minute from 06:30 until it goes out, for half an hour: never late in the day.
+            send_briefing_or_say_why(now)
         hidden = {entry.key for entry in settings().hidden_events}
         day = [event for event in live.events if event.key not in hidden]
         midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -1302,9 +1318,12 @@ def refresh_forever(live, settings_path, sleep=time.sleep, seconds=REFRESH_SECON
     (deadline, label, next action); the model is asked only on her action:
     saving Settings or "Riordina con Dani" (POST /api/priority)."""
     while True:
-        live.refresh("all")
-        if after is not None:
-            after()
+        try:
+            live.refresh("all")
+            if after is not None:
+                after()
+        except Exception:  # D2-089: one bad minute must never stop the clock for good
+            traceback.print_exc()
         sleep(seconds)
 
 

@@ -1389,11 +1389,67 @@ def test_the_minute_clock_sends_the_briefing_at_0630_once(tmp_path):
     assert sum(text.startswith("Buongiorno") for text, _ in tg.sent) == 1
 
 
-def test_a_restart_after_0630_does_not_send_the_briefing_again(tmp_path):
+def test_a_restart_at_ten_does_not_send_the_briefing_again(tmp_path):
     rig, tg = Rig(tmp_path), FakeTelegram()
     ten = NOW.replace(hour=10, minute=0, second=0)
     rig.live.clock = lambda: ten  # Render restarts at 10:00: the briefing went out at 06:30
     app = create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None, telegram=tg)
     for minute in range(1, 60):
         app.state.tick(ten + timedelta(minutes=minute))
+    assert not any(text.startswith("Buongiorno") for text, _ in tg.sent)
+
+
+def _dawn_app(tmp_path, tg):
+    rig = Rig(tmp_path)
+    dawn = NOW.replace(hour=6, minute=0, second=10)
+    rig.live.clock = lambda: dawn
+    return rig, create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None, telegram=tg)
+
+
+def test_a_refused_briefing_is_tried_again_the_next_minute(tmp_path):
+    tg = FakeTelegram()
+    down = {"on": True}
+
+    def send(text, buttons=None):
+        if down["on"]:
+            raise RuntimeError("Telegram could not be reached")
+        tg.sent.append((text, buttons))
+
+    tg["send"] = send
+    rig, app = _dawn_app(tmp_path, tg)
+    at_0630 = NOW.replace(hour=6, minute=30, second=10)
+    rig.live.clock = lambda: at_0630
+    app.state.tick(at_0630)  # Telegram down: nothing sent, no exception
+    down["on"] = False
+    app.state.tick(at_0630 + timedelta(minutes=1))
+    app.state.tick(at_0630 + timedelta(minutes=2))
+    assert sum(text.startswith("Buongiorno") for text, _ in tg.sent) == 1
+
+
+def test_a_crash_while_preparing_the_briefing_still_says_good_morning_and_the_clock_goes_on(tmp_path, monkeypatch):
+    import server
+
+    def broken(*args, **kwargs):
+        raise KeyError("start")
+
+    monkeypatch.setattr(server, "build_briefing", broken)
+    tg = FakeTelegram()
+    rig, app = _dawn_app(tmp_path, tg)
+    at_0630 = NOW.replace(hour=6, minute=30, second=10)
+    rig.live.clock = lambda: at_0630
+    app.state.tick(at_0630)  # does not raise
+    mornings = [text for text, _ in tg.sent if text.startswith("Buongiorno July")]
+    assert mornings == ["Buongiorno July. Non riesco a preparare il programma di oggi (KeyError: 'start'): "
+                        "guardalo nella dashboard."]
+    for minute in range(1, 40):
+        app.state.tick(at_0630 + timedelta(minutes=minute))
+    assert sum(text.startswith("Buongiorno") for text, _ in tg.sent) == 1  # said once, not every minute
+
+
+def test_after_seven_a_missed_briefing_is_not_sent_late(tmp_path):
+    tg = FakeTelegram()
+    rig, app = _dawn_app(tmp_path, tg)
+    late = NOW.replace(hour=7, minute=5, second=0)  # the clock missed 06:30-07:00 (no tick at all)
+    rig.live.clock = lambda: late
+    app.state.tick(late)
     assert not any(text.startswith("Buongiorno") for text, _ in tg.sent)
