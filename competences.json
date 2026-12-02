@@ -86,12 +86,20 @@
       "name": "Agent, tool use e MCP",
       "priority": 4,
       "target": 60,
-      "current": null,
-      "measured_on": null,
+      "current": 25,
+      "measured_on": "2026-12-02",
+      "subtopics": {
+        "loop_tool_use": 30,
+        "progettare_tool": 15,
+        "memoria_stato": 30,
+        "mcp": 15,
+        "agent_vs_workflow": 50,
+        "framework": 15
+      },
       "why": "ML6, EY e OWOW chiedono agent, tool use e MCP. Dani è già un agent: devi saper spiegare ogni pezzo del loop.",
       "course": {"name": "Hugging Face AI Agents Course (gratis)", "url": "https://huggingface.co/learn/agents-course"},
       "tasks": [
-        {"title": "Misurazione: spiegare il loop tool use di Dani senza appunti", "done": false},
+        {"title": "Misurazione: spiegare il loop tool use di Dani senza appunti", "done": true},
         {"title": "Costruire un piccolo server MCP", "done": false}
       ]
     },
