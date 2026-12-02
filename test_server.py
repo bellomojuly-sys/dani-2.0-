@@ -1266,10 +1266,19 @@ def test_on_telegram_the_new_week_follows_the_annulla_message(tmp_path):
     assert "Tolgo 1 blocco vecchio (12/11): G00." in tg.sent[-1][0]
 
 
-def test_the_evening_check_in_brings_the_week_review(tmp_path):
+def test_a_weekday_evening_check_in_brings_no_week_plan(tmp_path):
     tg = FakeTelegram()
     _, app, chat, _, _ = _review_rig(tmp_path, [("", [("propose_plan", PLAN_OVER_THE_OLD_BLOCK)])], telegram=tg)
-    app.state.tick(NOW.replace(hour=21, minute=0, second=30))
+    app.state.tick(NOW.replace(hour=21, minute=0, second=30))  # NOW is a Tuesday
+    assert chat.requests == [] and any("com'è andata" in text for text, _ in tg.sent)
+
+
+def test_the_sunday_evening_check_in_brings_the_week_review(tmp_path):
+    tg = FakeTelegram()
+    _, app, chat, _, _ = _review_rig(tmp_path, [("", [("propose_plan", PLAN_OVER_THE_OLD_BLOCK)])], telegram=tg)
+    sunday = NOW.replace(day=15, hour=20, minute=59, second=30)
+    app.state.tick(sunday - timedelta(minutes=1))
+    app.state.tick(sunday + timedelta(minutes=1))
     assert chat.requests[0]["messages"][-1]["content"].startswith("È sera: guardiamo i prossimi giorni.")
     assert tg.sent[-1][1][0][0] == "Conferma tutto"
 
