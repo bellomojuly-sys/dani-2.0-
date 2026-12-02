@@ -170,6 +170,7 @@ Full roadmap with every microphase: [`docs/ROADMAP.md`](docs/ROADMAP.md). Study 
 | D2-089 | The morning message at 06:30 from Dani's own minute clock, once a day, never after a restart; GitHub schedule removed (it ran 9-12 h late) | 🟡 1 Dec — built, real check tomorrow at 06:30 |
 | D2-090 | Reminders as a checklist: Fatto / Non fatto, saved with the time she tapped; no more Posticipa | 🟡 1 Dec — built |
 | D2-091 | The week plan comes with the evening check-in only on Sunday | 🟡 1 Dec — built |
+| D2-098 | Competence map: each measured area shows its sub-topic scores as bars | ✅ 2 Dec |
 | D2-072 | Calendar page like Google Calendar: day / 3 days / week / month, any week, drag to move (preview → yes), event card | Built 🟡 26 Nov |
 | D2-054 | Whisper live; phone audio sent as `.m4a` | Done 23 Nov |
 | D2-038 | Online on Render | After the demo (secrets on Render) |
@@ -213,6 +214,7 @@ Every closed microphase can be traced to one commit and checked from the termina
 | D2-032 | `fdb87e5` | Five questions with their facts; a deliberate break fails naming the missing fact | `-k "evals"`; live: `python3 evals.py` |
 | D2-051 | `a0218c7` | An escaped feed name (`Bellomo\, Giulia`) and title are unescaped; a literal backslash survives | `-k "unescap"` (2) |
 | D2-055 | `ff6ee81` | Notion unchanged after a task proposal; created with read-back after yes; empty title, unknown area and a second Confirm refused | `-k "task_proposal or create_task or propose_task"` |
+| D2-098 | `5f45920` | Sub-scores reach the page in the order of the file, a 0 stays 0; out-of-range, unnamed and unmeasured sub-scores refused | `-k "competences"` (20) |
 
 All 305 tests: `python3 -m pytest -v`. The tests never call the real API; `python3 main.py`, `python3 server.py` and `python3 evals.py` are the only live runs.
 

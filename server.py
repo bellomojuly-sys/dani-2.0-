@@ -21,7 +21,6 @@ The chat itself never writes: it can only create a proposal.
 import os
 import sys
 import threading
-import traceback
 from collections import deque
 import time
 import uuid
@@ -84,7 +83,8 @@ from store import (
 )
 
 BRIEFING_HOUR, BRIEFING_MINUTE = 6, 30  # D2-089: the morning message, sent by the minute clock
-BRIEFING_WINDOW = timedelta(minutes=30)  # tried every minute from 06:30 until it goes out
+BRIEFING_RETRY = timedelta(minutes=10)  # D2-089: a failed briefing is tried again after this
+BRIEFING_KEY = "briefing_sent"  # D2-089: the last day the briefing went out, in the memory store
 
 REFRESH_SECONDS = 60
 
@@ -267,6 +267,12 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
             line += ". A short night: plan the bare minimum and lower expectations without guilt"
         return line + "."
     sent_briefings = set()  # days whose briefing was sent: a retried schedule sends nothing twice
+
+    def briefing_sent(day):
+        """D2-089: sent today? Asked to the memory store too, so a restart keeps the answer."""
+        if day not in sent_briefings and remember("get", BRIEFING_KEY) == day.isoformat():
+            sent_briefings.add(day)
+        return day in sent_briefings
 
     def telegram_active():
         return telegram is not None and bool(telegram.get("chat_id"))
@@ -633,7 +639,7 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
         if send_note is None:
             raise HTTPException(status_code=503, detail="nessun canale di notifica: manca NTFY_TOPIC")
         today = live.clock().date()
-        if today in sent_briefings and not force:
+        if briefing_sent(today) and not force:
             return {"sent": False, "reason": "già inviato oggi"}
         live.refresh("all")  # the morning data, not the last cached minute
         note = briefing_now()
@@ -642,6 +648,7 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
         except (RuntimeError, ValueError) as failure:
             raise HTTPException(status_code=502, detail=str(failure))
         sent_briefings.add(today)
+        remember("put", BRIEFING_KEY, today.isoformat())  # D2-089: a restart today sends nothing twice
         remember("log_event", "briefing", today.isoformat())
         # D2-063: the rest of the day's messages, delivered later by ntfy while Render sleeps.
         hidden = {entry.key for entry in settings().hidden_events}
@@ -1060,23 +1067,7 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
     seen_lock = threading.Lock()
     queued = []            # (at, text) messages waiting for their time (wake follow-ups)
     clock_state = {"last": live.clock()}  # the last minute the clock already handled
-
-    def send_briefing_or_say_why(now):
-        """D2-089: one try at the morning message. A refused send (Telegram, the network) is
-        tried again next minute; any other failure is a bug in preparing it: she still gets
-        a short good morning that names the error, and the clock keeps running."""
-        try:
-            post_briefing_send()
-        except HTTPException as failure:
-            print(f"briefing not sent, trying again next minute: {failure.detail}")
-        except Exception as failure:
-            traceback.print_exc()
-            sent_briefings.add(now.date())
-            try:
-                tell("Buongiorno July. Non riesco a preparare il programma di oggi "
-                     f"({type(failure).__name__}: {failure}): guardalo nella dashboard.")
-            except RuntimeError:
-                pass
+    briefing_tried = {}  # D2-089: day -> the last time the clock tried to send the briefing
 
     def tell(text, buttons=None):
         telegram["send"](text, buttons)
@@ -1208,10 +1199,18 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
         last = clock_state["last"]
         clock_state["last"] = now
         briefing_at = now.replace(hour=BRIEFING_HOUR, minute=BRIEFING_MINUTE, second=0, microsecond=0)
-        if briefing_at <= now < briefing_at + BRIEFING_WINDOW and now.date() not in sent_briefings:
-            # D2-089: the morning message from Dani's own clock (GitHub's schedule ran hours late).
-            # Tried every minute from 06:30 until it goes out, for half an hour: never late in the day.
-            send_briefing_or_say_why(now)
+        tried = briefing_tried.get(now.date())
+        if briefing_at <= now and (tried is None or now - tried >= BRIEFING_RETRY) and not briefing_sent(now.date()):
+            # D2-089: the morning message from Dani's own clock, at 06:30 or, if she was asleep
+            # (Render free) or restarted then, at the first minute she is awake: her words, 2 Dec,
+            # "lo manda lo stesso". The day is remembered in the memory store: never twice.
+            briefing_tried.clear()  # only today matters
+            briefing_tried[now.date()] = now  # a failure is tried again in 10 minutes, not every minute
+            try:
+                post_briefing_send()
+                print(f"briefing: sent at {now:%H:%M}")
+            except HTTPException as failure:
+                print(f"briefing: failed at {now:%H:%M} ({failure.detail})")
         hidden = {entry.key for entry in settings().hidden_events}
         day = [event for event in live.events if event.key not in hidden]
         midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -1318,12 +1317,9 @@ def refresh_forever(live, settings_path, sleep=time.sleep, seconds=REFRESH_SECON
     (deadline, label, next action); the model is asked only on her action:
     saving Settings or "Riordina con Dani" (POST /api/priority)."""
     while True:
-        try:
-            live.refresh("all")
-            if after is not None:
-                after()
-        except Exception:  # D2-089: one bad minute must never stop the clock for good
-            traceback.print_exc()
+        live.refresh("all")
+        if after is not None:
+            after()
         sleep(seconds)
 
 
@@ -1488,7 +1484,9 @@ if __name__ == "__main__":  # pragma: no cover
             os.environ["NTFY_TOPIC"], title, text, server=os.environ.get("NTFY_SERVER", DEFAULT_SERVER),
             click=(f"{app_url}/#{link}" if link else app_url) or None, token=os.environ.get("NTFY_TOKEN") or None,
             at=at, priority=priority)
-    print("Morning briefing: " + ("ntfy on" if send_note else "no channel (no NTFY_TOPIC)"))
+    # With Telegram, create_app sends the briefing there (D2-089): say so, not "no channel".
+    print("Morning briefing: " + ("Telegram at 06:30" if os.environ.get("TELEGRAM_BOT_TOKEN") else
+                                  "ntfy on" if send_note else "no channel (no NTFY_TOPIC, no Telegram)"))
 
     # D2-064: the mood diary.
     mood_db = None if demo else os.environ.get("NOTION_MOOD_DB_ID")
