@@ -65,12 +65,19 @@
       "name": "Portfolio e colloquio",
       "priority": 3,
       "target": 60,
-      "current": null,
-      "measured_on": null,
+      "current": 30,
+      "measured_on": "2026-12-02",
+      "subtopics": {
+        "presentare_dani": 40,
+        "scelta_tecnica_alternativa": 30,
+        "problema_risolto": 15,
+        "domande_tipiche": 25
+      },
+      "english": {"estimated": "B1", "required": "B2"},
       "why": "Al colloquio ti chiedono di spiegare in inglese un progetto tuo: Dani e l'app Heemia sono la prova più forte, se li sai raccontare.",
       "course": null,
       "tasks": [
-        {"title": "Misurazione: presentare Dani in inglese in 3 minuti", "done": false},
+        {"title": "Misurazione: presentare Dani in inglese in 3 minuti", "done": true},
         {"title": "GitHub: README di Dani leggibile da un recruiter", "done": false}
       ]
     },
