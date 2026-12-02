@@ -285,6 +285,9 @@ width:min(448px,100%);padding:8px 16px 20px;font-family:Roboto,-apple-system,"Se
 .comp-bar{height:10px;border-radius:999px;background:rgba(158,47,90,0.16);overflow:hidden}
 .comp-bar span{display:block;height:100%;background:var(--berry);border-radius:999px}
 .comp-bar.todo{background:repeating-linear-gradient(90deg,rgba(107,79,94,0.25) 0 6px,transparent 6px 10px)}
+.comp-subtopics{margin:10px 0 14px}.comp-subtopics h3{font-size:14px;margin:0 0 8px}
+.comp-subrow{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 2.5em;gap:10px;align-items:center;margin:6px 0;font-size:14px}
+.comp-subname{overflow-wrap:anywhere}.comp-subscore{text-align:right;font-variant-numeric:tabular-nums}
 .comp-scale{margin-top:14px;font-size:13px}
 .comp-table th:nth-child(2),.comp-table td:nth-child(2){text-align:left}
 @media (max-width:900px){

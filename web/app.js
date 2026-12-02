@@ -698,7 +698,20 @@ function drawAreaTasks() {
   $("#comp-tasks").replaceChildren(
     h("p", { class: "muted" }, `Oggi: ${compLevel(area)}${area.measured_on ? ` (misurato il ${dateIt(area.measured_on)})` : ""}.`
       + (competences.focus && competences.focus.id === area.id ? "" : ` ${area.why}`)),
-    ...rows, course);
+    ...[subtopicBars(area), ...rows, course].filter((part) => part != null));
+}
+
+function subtopicBars(area) {
+  // D2-098: one bar per part of the area, 0-100, in the order of the file
+  const parts = Object.entries(area.subtopics || {});
+  if (!parts.length) return null;
+  const label = (key) => { const words = key.replace(/_/g, " "); return words[0].toUpperCase() + words.slice(1); };
+  return h("div", { class: "comp-subtopics" },
+    h("h3", {}, "Sottoargomenti"),
+    ...parts.map(([key, score]) => h("div", { class: "comp-subrow", "aria-label": `${label(key)}: ${score} su 100` },
+      h("span", { class: "comp-subname" }, label(key)),
+      h("div", { class: "comp-bar" }, h("span", { style: `width:${Math.max(0, Math.min(100, score))}%` })),
+      h("span", { class: "comp-subscore" }, String(score)))));
 }
 
 function drawCompTable() {

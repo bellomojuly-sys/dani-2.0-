@@ -7,7 +7,8 @@ exercise without AI. ``current`` is ``null`` until the area is measured: an
 unmeasured area is never shown as 0, because 0 would be a measurement.
 
 The file is validated with pydantic before it is used; a broken file raises a
-clear ValueError. ``focus`` picks the area to work on now: the first by
+clear ValueError. A measured area may also carry ``subtopics``: one score
+0-100 per part of the area (D2-098), shown in the area panel. ``focus`` picks the area to work on now: the first by
 priority that is not measured yet or is still below its target.
 """
 
@@ -38,6 +39,7 @@ class Area(BaseModel):
     target: int = Field(ge=1, le=100)
     current: Optional[int] = Field(default=None, ge=0, le=100)
     measured_on: Optional[date] = None
+    subtopics: dict[str, int] = {}
     why: str = Field(min_length=1)
     course: Optional[Course] = None
     tasks: list[Task] = []
@@ -46,6 +48,11 @@ class Area(BaseModel):
     def measured_has_a_date(self):
         if (self.current is None) != (self.measured_on is None):
             raise ValueError(f"{self.id}: current and measured_on go together")
+        if self.subtopics and self.current is None:
+            raise ValueError(f"{self.id}: sub-topic scores come from a measurement")
+        for name, score in self.subtopics.items():
+            if not name.strip() or not 0 <= score <= 100:
+                raise ValueError(f"{self.id}: sub-topic {name!r} must have a name and a score 0-100")
         return self
 
     @property

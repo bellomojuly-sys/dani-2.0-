@@ -63,10 +63,23 @@ def test_no_focus_when_every_target_is_reached(tmp_path):
     [area(), area()],                                   # the same id twice
     [area(), area(id="rag")],                           # the same priority twice
     [],                                                 # no areas
+    [area(subtopics={"oop": 10})],                      # sub-scores without a measurement
+    [area(current=10, measured_on="2026-12-01", subtopics={"oop": 120})],  # a sub-score is 0-100
+    [area(current=10, measured_on="2026-12-01", subtopics={"oop": -1})],
+    [area(current=10, measured_on="2026-12-01", subtopics={" ": 10})],     # a sub-topic has a name
 ])
 def test_a_broken_map_is_refused(tmp_path, bad):
     with pytest.raises(ValueError):
         competences.load(write(tmp_path, bad))
+
+
+def test_sub_topic_scores_reach_the_page(tmp_path):
+    loaded = competences.load(write(tmp_path, [
+        area(current=10, measured_on="2026-12-02", subtopics={"classi_oop": 0, "file_json": 15})]))
+    assert loaded.areas[0].subtopics == {"classi_oop": 0, "file_json": 15}  # a 0 stays a 0
+    shown = competences.summary(loaded)["areas"][0]["subtopics"]
+    assert list(shown) == ["classi_oop", "file_json"]  # the order of the file is kept
+    assert competences.summary(competences.load(write(tmp_path, [area()])))["areas"][0]["subtopics"] == {}
 
 
 def test_an_unreadable_file_is_a_value_error(tmp_path):
