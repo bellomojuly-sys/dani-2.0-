@@ -7,8 +7,9 @@ quote, a question) and nobody could read it. Now it holds only:
 
   - the day, one line per event in time order (lessons, shifts, the blocks in
     her calendar), all-day events first;
-  - "La cosa che conta oggi": the first open task of the dashboard's order,
-    with its deadline when it is past or within a week;
+  - "La cosa che conta oggi": the first open task of the dashboard's order
+    that has a block in today's calendar (D2-100), with its deadline when it
+    is past or within a week;
   - a warning for two events that overlap (a block "a lezione" is meant to sit
     inside a lesson, so that pair is not a conflict);
   - the cycle phase in one line, because she plans around it.
@@ -51,10 +52,25 @@ def _conflicts(timed):
     return found
 
 
-def _what_matters(tasks, day):
-    if not tasks:
+def _in_today(task, events):
+    """D2-100: the task has a block in today's calendar (same rule as the week review)."""
+    from types import SimpleNamespace
+
+    from week_review import _covers
+
+    return any(_covers(SimpleNamespace(title=row["title"]), SimpleNamespace(title=task["title"])) for row in events)
+
+
+def _what_matters(tasks, day, events=()):
+    """D2-100: the first task of the dashboard's order that is in today's calendar.
+
+    Before, it was simply the first open task: on 2 Dec it named Betsy, which had
+    no block that day (her words: "Betsy non è neanche in programma"). A task
+    with nothing in today's calendar is not "the thing that matters today"; with
+    no such task the line is left out."""
+    task = next((task for task in tasks if _in_today(task, events)), None)
+    if task is None:
         return None
-    task = tasks[0]
     line = f"La cosa che conta oggi: {_short(task['title'])}"
     if task.get("deadline"):
         deadline = date.fromisoformat(task["deadline"][:10])
@@ -84,7 +100,7 @@ def build_briefing(state, focus=None, mood=None):
         lines.append("Oggi il calendario è vuoto.")
     sunday = day.weekday() == 6
     extra = ["Oggi è domenica: riposo."] if sunday else []
-    matters = None if sunday else _what_matters(state.get("tasks", []), day)
+    matters = None if sunday else _what_matters(state.get("tasks", []), day, events)
     if matters:
         extra.append(matters)
     extra += _conflicts(timed)

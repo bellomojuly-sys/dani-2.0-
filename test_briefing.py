@@ -16,7 +16,8 @@ def _state(today, **extra):
             _event(today, "00:00", "23:59", "Deadline Betsy", all_day=True),
             _event("2030-01-01", "09:00", "10:00", "Domani"),
         ],
-        "tasks": [{"title": "Betsy · G00 Foundations", "deadline": "2026-11-28"}, {"title": "T2", "deadline": None}],
+        "tasks": [{"title": "Betsy · G00 Foundations", "deadline": "2026-11-28"},
+                  {"title": "AMX-09 Case model", "deadline": "2026-11-28"}, {"title": "T2", "deadline": None}],
         "cycle": {"phase": "ovulatoria", "hint": "Picco di energia: chiamate, presentazioni, cose sociali."},
     }
     base.update(extra)
@@ -31,15 +32,29 @@ def test_the_morning_message_is_the_day_in_time_order_then_what_matters_and_the_
         "Tutto il giorno: Deadline Betsy\n"
         "09:00 Applied GenAI\n"
         "13:00 AMEXIO · AMX-09 + AMX-10 parte 1\n\n"
-        "La cosa che conta oggi: Betsy · G00 Foundations (era per il 28/11).\n"
+        "La cosa che conta oggi: AMX-09 Case model (era per il 28/11).\n"
         "Ciclo: fase ovulatoria (stima). Picco di energia: chiamate, presentazioni, cose sociali.")
 
 
 def test_a_deadline_within_a_week_is_named_and_a_far_one_is_not():
-    soon = build_briefing(_state("2026-11-30", tasks=[{"title": "G01", "deadline": "2026-12-05"}]))["text"]
-    assert "La cosa che conta oggi: G01 (scade il 5/12)." in soon
-    far = build_briefing(_state("2026-11-30", tasks=[{"title": "G03", "deadline": "2026-12-18"}]))["text"]
-    assert "La cosa che conta oggi: G03." in far
+    soon = build_briefing(_state("2026-11-30", tasks=[{"title": "AMX-10", "deadline": "2026-12-05"}]))["text"]
+    assert "La cosa che conta oggi: AMX-10 (scade il 5/12)." in soon
+    far = build_briefing(_state("2026-11-30", tasks=[{"title": "AMX-10", "deadline": "2026-12-18"}]))["text"]
+    assert "La cosa che conta oggi: AMX-10." in far
+
+
+def test_a_task_without_a_block_today_is_not_what_matters():
+    # Her 2 Dec: "Betsy non è neanche in programma", yet the message named Betsy.
+    events = [_event("2026-12-02", "11:00", "12:00", "siti gianlu"),
+              _event("2026-12-02", "14:00", "16:00", "AMEXIO · Integrare il database di Stylianos"),
+              _event("2026-12-02", "17:00", "22:00", "Werken bij Arizona Tex Mex: Arizona tex mex")]
+    tasks = [{"title": "Betsy · G01 One agent", "deadline": "2026-12-05"},
+             {"title": "Integrare il database di Stylianos", "deadline": None}]
+    text = build_briefing(_state("2026-12-02", events=events, tasks=tasks, cycle=None))["text"]
+    assert "Betsy" not in text
+    assert "La cosa che conta oggi: Integrare il database di Stylianos." in text
+    nothing = build_briefing(_state("2026-12-02", events=events, tasks=tasks[:1], cycle=None))["text"]
+    assert "La cosa che conta" not in nothing  # no task in today's calendar: no line
 
 
 def test_two_overlapping_events_are_flagged_but_a_block_a_lezione_is_not():
