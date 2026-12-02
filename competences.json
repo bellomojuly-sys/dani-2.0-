@@ -129,12 +129,19 @@
       "name": "API e backend",
       "priority": 6,
       "target": 55,
-      "current": null,
-      "measured_on": null,
+      "current": 15,
+      "measured_on": "2026-12-02",
+      "subtopics": {
+        "http_rest": 5,
+        "json_validazione": 30,
+        "fastapi": 0,
+        "autenticazione_chiavi_api": 30,
+        "timeout_retry": 15
+      },
       "why": "Il lavoro vero è collegare l'AI ai sistemi esistenti: REST, JSON, FastAPI. Dani gira già su FastAPI.",
       "course": null,
       "tasks": [
-        {"title": "Misurazione: un endpoint FastAPI scritto da sola", "done": false}
+        {"title": "Misurazione: un endpoint FastAPI scritto da sola", "done": true}
       ]
     },
     {
