@@ -43,12 +43,20 @@
       "name": "Fondamenta LLM e prompting",
       "priority": 2,
       "target": 65,
-      "current": null,
-      "measured_on": null,
+      "current": 25,
+      "measured_on": "2026-12-02",
+      "subtopics": {
+        "token_context_window": 50,
+        "sampling": 15,
+        "addestramento": 15,
+        "prompting": 15,
+        "output_strutturato_function_calling": 30,
+        "costi_latenza": 15
+      },
       "why": "Lo usi già tutti i giorni: va reso spiegabile al colloquio (token, sampling, context window, output strutturato).",
       "course": {"name": "Hugging Face LLM Course (gratis)", "url": "https://huggingface.co/learn/llm-course"},
       "tasks": [
-        {"title": "Misurazione: domande aperte senza AI", "done": false},
+        {"title": "Misurazione: domande aperte senza AI", "done": true},
         {"title": "Spiegare a voce token, temperatura, context window, output strutturato", "done": false}
       ]
     },
