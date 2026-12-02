@@ -27,8 +27,8 @@ def _state(today, **extra):
 def test_the_morning_message_is_the_day_in_time_order_then_what_matters_and_the_cycle():
     note = build_briefing(_state("2026-11-30"))
     assert note["title"] == "Buongiorno Giulia · lunedì 30 novembre"
+    assert "Buongiorno" not in note["text"]  # her 2 Dec: the greeting came twice
     assert note["text"] == (
-        "Buongiorno Giulia, lunedì 30.\n\n"
         "Tutto il giorno: Deadline Betsy\n"
         "09:00 Applied GenAI\n"
         "13:00 AMEXIO · AMX-09 + AMX-10 parte 1\n\n"
@@ -68,7 +68,7 @@ def test_two_overlapping_events_are_flagged_but_a_block_a_lezione_is_not():
 
 def test_an_empty_day_says_so_and_missing_parts_are_left_out():
     text = build_briefing(_state("2026-11-25", events=[], tasks=[], cycle=None))["text"]
-    assert text == "Buongiorno Giulia, mercoledì 25.\n\nOggi il calendario è vuoto."
+    assert text == "Oggi il calendario è vuoto."
 
 
 def test_sunday_is_rest_without_a_task_to_push():
