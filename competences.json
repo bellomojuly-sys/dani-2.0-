@@ -108,12 +108,19 @@
       "name": "RAG e ricerca vettoriale",
       "priority": 5,
       "target": 60,
-      "current": null,
-      "measured_on": null,
+      "current": 0,
+      "measured_on": "2026-12-02",
+      "subtopics": {
+        "embedding_similarita": 5,
+        "chunking": 0,
+        "vector_db_pgvector": 0,
+        "ricerca_ibrida_reranking": 0,
+        "valutare_retrieval": 0
+      },
       "why": "Quasi tutti gli annunci GenAI chiedono pipeline RAG (embedding, chunking, pgvector).",
       "course": null,
       "tasks": [
-        {"title": "Misurazione: domande aperte senza AI", "done": false},
+        {"title": "Misurazione: domande aperte senza AI", "done": true},
         {"title": "Mini RAG su documenti tuoi con pgvector, con recall@k misurato", "done": false}
       ]
     },
