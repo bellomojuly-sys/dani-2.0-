@@ -1,0 +1,180 @@
+{
+  "goal": "Colloquio da AI Engineer part-time (werkstudent / junior) il prima possibile",
+  "updated": "2026-12-01",
+  "scale": "0-10 conosco solo il nome · 20-30 lo spiego a parole mie · 40-50 lo uso con aiuto e capisco il codice · 60-70 lo costruisco da sola e faccio debug · 80-100 scelgo tra alternative e lo insegno",
+  "sources": [
+    "ML6 Junior AI Engineer (NL/BE): Python, software engineering, git, ML, agents, RAG, MCP",
+    "OWOW AI Engineer (Eindhoven): Python, LangGraph, PostgreSQL + pgvector, LLM API, REST, Docker, CI/CD",
+    "EY Junior AI Engineers: Python, agentic workflows, API, cloud (Azure, AWS)",
+    "Envalue Werkstudent AI Agent (Utrecht): Python leggibile, prompting, tool use, RAG, evaluation, Azure",
+    "Codehive Student AI Engineer (logistica): Python, LLM document parsing, RAG, API"
+  ],
+  "areas": [
+    {
+      "id": "python",
+      "name": "Python",
+      "priority": 1,
+      "target": 65,
+      "current": null,
+      "measured_on": null,
+      "why": "È il primo requisito in tutti gli annunci letti: senza Python leggibile e scritto da te non passi il colloquio tecnico. Tutte le altre aree si costruiscono sopra.",
+      "course": {
+        "name": "Python Essentials 1 e 2 (Python Institute, gratis su edube.org), poi esame PCEP e PCAP",
+        "url": "https://edube.org"
+      },
+      "tasks": [
+        {"title": "Misurazione: domande aperte + esercizio a tempo senza AI", "done": false},
+        {"title": "Corso Python Essentials 1 + certificazione PCEP", "done": false},
+        {"title": "Corso Python Essentials 2 (OOP, moduli, eccezioni) + PCAP", "done": false},
+        {"title": "Riscrivere da sola un modulo di Dani e spiegarlo riga per riga", "done": false}
+      ]
+    },
+    {
+      "id": "llm",
+      "name": "Fondamenta LLM e prompting",
+      "priority": 2,
+      "target": 65,
+      "current": null,
+      "measured_on": null,
+      "why": "Lo usi già tutti i giorni: va reso spiegabile al colloquio (token, sampling, context window, output strutturato).",
+      "course": {"name": "Hugging Face LLM Course (gratis)", "url": "https://huggingface.co/learn/llm-course"},
+      "tasks": [
+        {"title": "Misurazione: domande aperte senza AI", "done": false},
+        {"title": "Spiegare a voce token, temperatura, context window, output strutturato", "done": false}
+      ]
+    },
+    {
+      "id": "portfolio",
+      "name": "Portfolio e colloquio",
+      "priority": 3,
+      "target": 60,
+      "current": null,
+      "measured_on": null,
+      "why": "Al colloquio ti chiedono di spiegare in inglese un progetto tuo: Dani e l'app Heemia sono la prova più forte, se li sai raccontare.",
+      "course": null,
+      "tasks": [
+        {"title": "Misurazione: presentare Dani in inglese in 3 minuti", "done": false},
+        {"title": "GitHub: README di Dani leggibile da un recruiter", "done": false}
+      ]
+    },
+    {
+      "id": "agents",
+      "name": "Agent, tool use e MCP",
+      "priority": 4,
+      "target": 60,
+      "current": null,
+      "measured_on": null,
+      "why": "ML6, EY e OWOW chiedono agent, tool use e MCP. Dani è già un agent: devi saper spiegare ogni pezzo del loop.",
+      "course": {"name": "Hugging Face AI Agents Course (gratis)", "url": "https://huggingface.co/learn/agents-course"},
+      "tasks": [
+        {"title": "Misurazione: spiegare il loop tool use di Dani senza appunti", "done": false},
+        {"title": "Costruire un piccolo server MCP", "done": false}
+      ]
+    },
+    {
+      "id": "rag",
+      "name": "RAG e ricerca vettoriale",
+      "priority": 5,
+      "target": 60,
+      "current": null,
+      "measured_on": null,
+      "why": "Quasi tutti gli annunci GenAI chiedono pipeline RAG (embedding, chunking, pgvector).",
+      "course": null,
+      "tasks": [
+        {"title": "Misurazione: domande aperte senza AI", "done": false},
+        {"title": "Mini RAG su documenti tuoi con pgvector, con recall@k misurato", "done": false}
+      ]
+    },
+    {
+      "id": "backend",
+      "name": "API e backend",
+      "priority": 6,
+      "target": 55,
+      "current": null,
+      "measured_on": null,
+      "why": "Il lavoro vero è collegare l'AI ai sistemi esistenti: REST, JSON, FastAPI. Dani gira già su FastAPI.",
+      "course": null,
+      "tasks": [
+        {"title": "Misurazione: un endpoint FastAPI scritto da sola", "done": false}
+      ]
+    },
+    {
+      "id": "swe",
+      "name": "Software engineering (git, test)",
+      "priority": 7,
+      "target": 55,
+      "current": null,
+      "measured_on": null,
+      "why": "ML6 chiede esplicitamente principi di software engineering e git; i test li devi saper difendere, non solo generare.",
+      "course": null,
+      "tasks": [
+        {"title": "Misurazione: git da terminale + scrivere un test che fallisce per il motivo giusto", "done": false}
+      ]
+    },
+    {
+      "id": "sql",
+      "name": "SQL e dati",
+      "priority": 8,
+      "target": 55,
+      "current": null,
+      "measured_on": null,
+      "why": "Hai già la base da Business IT; serve per pgvector e per i dati delle aziende.",
+      "course": null,
+      "tasks": [
+        {"title": "Misurazione: 5 query (join, group by, subquery) senza AI", "done": false}
+      ]
+    },
+    {
+      "id": "eval",
+      "name": "Evaluation e osservabilità",
+      "priority": 9,
+      "target": 45,
+      "current": null,
+      "measured_on": null,
+      "why": "Separa chi fa demo da chi va in produzione: eval set, LLM-as-judge, tracing.",
+      "course": null,
+      "tasks": [
+        {"title": "Misurazione: domande aperte senza AI", "done": false}
+      ]
+    },
+    {
+      "id": "cloud",
+      "name": "Cloud, Docker e deploy",
+      "priority": 10,
+      "target": 45,
+      "current": null,
+      "measured_on": null,
+      "why": "Gli annunci nominano Azure o AWS, Docker e CI/CD. Più avanti: certificazione Microsoft AI-103 (ha sostituito AI-102).",
+      "course": {"name": "Microsoft AI-103: Azure AI App and Agent Developer (più avanti)", "url": "https://learn.microsoft.com/credentials/"},
+      "tasks": [
+        {"title": "Misurazione: Dockerfile di Dani spiegato riga per riga", "done": false}
+      ]
+    },
+    {
+      "id": "ml",
+      "name": "Basi di machine learning",
+      "priority": 11,
+      "target": 35,
+      "current": null,
+      "measured_on": null,
+      "why": "Non ti chiedono di addestrare modelli, ma ML6 e Accenture si aspettano le basi (train/test, overfitting, embedding).",
+      "course": null,
+      "tasks": [
+        {"title": "Misurazione: domande aperte senza AI", "done": false}
+      ]
+    },
+    {
+      "id": "security",
+      "name": "Sicurezza e AI responsabile",
+      "priority": 12,
+      "target": 40,
+      "current": null,
+      "measured_on": null,
+      "why": "Prompt injection, chiavi API, privacy e AI Act: domande frequenti quando l'AI tocca dati dei clienti.",
+      "course": null,
+      "tasks": [
+        {"title": "Misurazione: domande aperte senza AI", "done": false}
+      ]
+    }
+  ]
+}

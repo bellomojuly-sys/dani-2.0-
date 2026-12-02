@@ -8,6 +8,7 @@ const WEEKDAYS = ["dom", "lun", "mar", "mer", "gio", "ven", "sab"];
 const MONTHS = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
 
 let state = null;            // the last answer of /api/state
+const SAVED_STATE = "dani-state";  // the last answer, kept on her device so the next open draws at once
 let showAllTasks = false;
 const pending = new Map();   // id -> timer: ticked, still inside the undo seconds
 const sent = new Set();      // ids already written, hidden until the server drops them
@@ -49,14 +50,20 @@ async function api(path, options = {}) {
   return response.json();
 }
 
+let polling = false;         // one /api/state at a time: a waking server must not pile them up
 async function poll() {
+  if (polling) return;
+  polling = true;
   try {
     state = await api("/api/state");
+    try { localStorage.setItem(SAVED_STATE, JSON.stringify(state)); } catch (_) { /* full or private mode: next open just waits */ }
     for (const id of [...sent]) if (!isListed(id)) sent.delete(id);
     render();
   } catch (failure) {
     $("#fresh").className = "fresh bad";
-    $("#fresh").textContent = `server non raggiungibile (${failure.message})`;
+    $("#fresh").textContent = (state ? `dati delle ${state.now.slice(11, 16)} · ` : "") + `server non raggiungibile (${failure.message})`;
+  } finally {
+    polling = false;
   }
 }
 
@@ -425,7 +432,7 @@ async function morningCall() {
 
 function route() {
   if (location.hash === "#buongiorno") { morningCall(); }
-  const page = ["home", "calendario", "meal", "consumi", "impostazioni"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "home";
+  const page = ["home", "calendario", "meal", "competenze", "consumi", "impostazioni"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "home";
   for (const section of document.querySelectorAll(".page")) section.hidden = section.id !== "page-" + page;
   for (const link of document.querySelectorAll(".nav a")) {
     link.classList.toggle("on", link.dataset.page === page);
@@ -435,6 +442,7 @@ function route() {
   if (page === "impostazioni") loadBriefing().catch(() => {});
   if (page === "home") { loadMood(); loadFocus(); loadForecast(); }
   if (page === "calendario" && cal.view) { cal.scrolled = false; requestAnimationFrame(drawCalendar); }
+  if (page === "competenze") loadCompetences().catch((failure) => toast(failure.message, { bad: true }));
   if (page === "consumi") loadUsage().catch((failure) => toast(failure.message, { bad: true }));
   window.scrollTo(0, 0);
 }
@@ -596,6 +604,134 @@ async function loadUsage() {
   $("#usage-kinds").replaceChildren(kinds.length
     ? usageTable(["Tipo · modello", "Entrata", "Uscita", "Chiamate"], kinds.map(([kind, t]) => [kind, tokens(t.input), tokens(t.output), t.calls]))
     : h("p", { class: "muted" }, "—"));
+}
+
+// --- competences (D2-094) ------------------------------------------------------
+// A wheel like the "ruota della vita": one slice per area. The end of a slice
+// is the level needed for an AI Engineer interview; the filled part is today.
+// An area not measured yet has no fill (never a fake 0).
+
+const COMP_COLORS = ["#9E2F5A", "#C2425F", "#3E9B4F", "#2E86C1", "#D0504F", "#E26D5A", "#EE7F4F", "#F2A65A", "#F5C26B", "#E8E39A", "#6E4FA0", "#4C5361"];
+const SVG_NS = "http://www.w3.org/2000/svg";
+let competences = null;
+let compSelected = null;
+
+function svg(tag, attrs = {}, ...kids) {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [name, value] of Object.entries(attrs)) {
+    if (name.startsWith("on")) node.addEventListener(name.slice(2), value);
+    else node.setAttribute(name, value);
+  }
+  for (const kid of kids.flat()) if (kid != null) node.append(kid);
+  return node;
+}
+
+function wedge(cx, cy, radius, from, to) {
+  // a pie slice between two angles (radians, 0 = top, clockwise)
+  if (radius <= 0) return "";
+  const point = (angle) => [cx + radius * Math.sin(angle), cy - radius * Math.cos(angle)];
+  const [x1, y1] = point(from), [x2, y2] = point(to);
+  return `M${cx},${cy} L${x1.toFixed(1)},${y1.toFixed(1)} A${radius},${radius} 0 ${to - from > Math.PI ? 1 : 0} 1 ${x2.toFixed(1)},${y2.toFixed(1)} Z`;
+}
+
+function compLevel(area) {
+  return area.current == null ? "da misurare" : `${area.current} / ${area.target}`;
+}
+
+function drawWheel() {
+  const areas = competences.areas, count = areas.length;
+  const cx = 320, cy = 270, R = 175, step = (2 * Math.PI) / count;
+  const root = svg("svg", { viewBox: "0 0 640 540", role: "img", "aria-label": "Ruota delle competenze: livello di oggi contro livello per il colloquio" });
+  areas.forEach((area, n) => {
+    const from = n * step, to = from + step, color = COMP_COLORS[n % COMP_COLORS.length];
+    const share = area.current == null ? 0 : Math.min(1, area.current / area.target);
+    const group = svg("g", { class: "comp-slice" + (compSelected === area.id ? " on" : ""), tabindex: "0", role: "button",
+      "aria-label": `${area.name}: ${compLevel(area)}`,
+      onclick: () => selectArea(area.id), onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectArea(area.id); } } });
+    group.append(svg("path", { d: wedge(cx, cy, R, from, to), fill: color, "fill-opacity": "0.16", stroke: color, "stroke-opacity": "0.55",
+      "stroke-dasharray": area.current == null ? "5 4" : "none" }));
+    if (share > 0) group.append(svg("path", { d: wedge(cx, cy, R * share, from, to), fill: color, "fill-opacity": "0.9" }));
+    group.append(svg("title", {}, `${area.name}: ${compLevel(area)}`));
+    // the label sits outside the slice, on its middle line
+    const mid = from + step / 2, lx = cx + (R + 18) * Math.sin(mid), ly = cy - (R + 18) * Math.cos(mid);
+    const anchor = Math.abs(Math.sin(mid)) < 0.2 ? "middle" : Math.sin(mid) > 0 ? "start" : "end";
+    const words = area.name.split(" "), lines = [];
+    for (const word of words) {
+      if (lines.length && (lines[lines.length - 1] + " " + word).length <= 16) lines[lines.length - 1] += " " + word;
+      else lines.push(word);
+    }
+    const top = Math.cos(mid) > 0.2 ? -(lines.length) * 14 : Math.cos(mid) < -0.2 ? 6 : -((lines.length - 1) * 14) / 2;
+    const label = svg("text", { x: lx.toFixed(1), y: (ly + top).toFixed(1), "text-anchor": anchor, class: "comp-label" });
+    lines.forEach((line, i) => label.append(svg("tspan", { x: lx.toFixed(1), dy: i ? "1.15em" : "0" }, line)));
+    label.append(svg("tspan", { x: lx.toFixed(1), dy: "1.15em", class: "comp-level" }, compLevel(area)));
+    group.append(label);
+    root.append(group);
+  });
+  for (const ring of [0.25, 0.5, 0.75, 1]) {
+    root.append(svg("circle", { cx, cy, r: R * ring, fill: "none", stroke: "rgba(43,26,36,0.25)", "stroke-width": ring === 1 ? "1.6" : "0.8", "pointer-events": "none" }));
+  }
+  for (let n = 0; n < count; n++) {
+    const angle = n * step;
+    root.append(svg("line", { x1: cx, y1: cy, x2: (cx + R * Math.sin(angle)).toFixed(1), y2: (cy - R * Math.cos(angle)).toFixed(1),
+      stroke: "rgba(43,26,36,0.3)", "stroke-width": "0.8", "pointer-events": "none" }));
+  }
+  $("#comp-wheel").replaceChildren(root);
+}
+
+function selectArea(id) {
+  compSelected = id;
+  drawWheel();
+  drawAreaTasks();
+  drawCompTable();
+}
+
+function drawAreaTasks() {
+  const area = competences.areas.find((a) => a.id === compSelected);
+  if (!area) return;
+  $("#comp-area-title").textContent = `Task · ${area.name}`;
+  const rows = area.tasks.map((task) => h("div", { class: "item" + (task.done ? " comp-done" : "") },
+    h("span", { class: "comp-check", "aria-hidden": "true" }, task.done ? "✓" : ""),
+    h("div", { class: "body" }, h("div", { class: "title" }, task.title))));
+  const course = area.course
+    ? h("p", { class: "muted" }, "Corso: ", area.course.url ? h("a", { href: area.course.url, target: "_blank", rel: "noopener" }, area.course.name) : area.course.name)
+    : null;
+  $("#comp-tasks").replaceChildren(
+    h("p", { class: "muted" }, `Oggi: ${compLevel(area)}${area.measured_on ? ` (misurato il ${dateIt(area.measured_on)})` : ""}.`
+      + (competences.focus && competences.focus.id === area.id ? "" : ` ${area.why}`)),
+    ...rows, course);
+}
+
+function drawCompTable() {
+  const rows = [...competences.areas].sort((a, b) => a.priority - b.priority).map((area) => {
+    const share = area.current == null ? 0 : Math.min(100, (area.current / area.target) * 100);
+    const row = h("tr", { class: compSelected === area.id ? "on" : "", tabindex: "0", onclick: () => selectArea(area.id),
+      onkeydown: (e) => { if (e.key === "Enter") selectArea(area.id); } },
+      h("td", {}, String(area.priority)),
+      h("td", {}, area.name),
+      h("td", {}, area.current == null ? "—" : String(area.current)),
+      h("td", {}, String(area.target)),
+      h("td", { class: "comp-barcell" }, h("div", { class: "comp-bar" + (area.current == null ? " todo" : "") }, h("span", { style: `width:${share}%` }))));
+    return row;
+  });
+  $("#comp-table").replaceChildren(h("table", { class: "usage-table comp-table" },
+    h("thead", {}, h("tr", {}, ["#", "Area", "Oggi", "Colloquio", "Percorso"].map((cell) => h("th", {}, cell)))),
+    h("tbody", {}, rows)));
+}
+
+async function loadCompetences() {
+  competences = await api("/api/competences");
+  $("#comp-goal").textContent = competences.goal;
+  $("#comp-note").textContent = `${competences.measured} aree misurate su ${competences.total} · aggiornato ${dateIt(competences.updated)}.`;
+  $("#comp-scale").textContent = `Scala: ${competences.scale}`;
+  const focus = competences.focus;
+  $("#comp-focus").replaceChildren(focus
+    ? h("div", { class: "comp-focus" },
+        h("div", { class: "comp-focus-name" }, `Inizia da ${focus.name}`),
+        h("p", { class: "muted" }, focus.why),
+        h("p", { class: "muted" }, h("b", {}, focus.step), focus.next_task ? ` Prossimo task: ${focus.next_task}.` : ""))
+    : h("p", { class: "muted" }, "Tutti i livelli per il colloquio sono raggiunti. Candidati!"));
+  if (!competences.areas.some((a) => a.id === compSelected)) compSelected = focus ? focus.id : competences.areas[0].id;
+  selectArea(compSelected);
 }
 
 // --- chat ----------------------------------------------------------------------
@@ -874,5 +1010,36 @@ $("#save").addEventListener("click", saveSettings);
 $("#refresh-all").addEventListener("click", () => refresh("all"));
 $("#cycle-started").addEventListener("click", cycleStarted);
 setupChat();
-poll().then(route);
-setInterval(poll, POLL_MS);
+// Draw the last saved state at once, so the app is never blank while the server
+// wakes up (Render free can take a minute after a deploy); poll() then replaces it.
+// The service worker (sw.js) opens the app from the phone's copy; after a deploy
+// it says so once, and "Ricarica" loads the new version.
+if ("serviceWorker" in navigator) {
+  let told = false;
+  navigator.serviceWorker.addEventListener("message", (event) => {
+    if (event.data !== "dani-updated" || told) return;
+    told = true;
+    toast("C'è una versione nuova di Dani.", { action: "Ricarica", onAction: () => location.reload(), ms: 20000 });
+  });
+  navigator.serviceWorker.register("/sw.js").catch(() => { /* no copy: the app just loads from the network */ });
+}
+
+// After DOMContentLoaded, so calendar.js (loaded after this file) is there too.
+window.addEventListener("DOMContentLoaded", () => {
+  showSavedState();
+  route();
+  poll();
+  setInterval(poll, POLL_MS);
+});
+
+function showSavedState() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(SAVED_STATE) || "null"); } catch (_) { /* a broken copy is ignored */ }
+  if (!saved || !saved.sources || !saved.now) {
+    $("#fresh").textContent = "mi collego a Dani…";
+    return;
+  }
+  state = saved;
+  try { render(); } catch (_) { state = null; return; }  // an old shape from a previous version: wait for the server
+  $("#fresh").replaceChildren(`dati salvati delle ${state.now.slice(11, 16)}`, h("br"), " · mi collego a Dani…");
+}
