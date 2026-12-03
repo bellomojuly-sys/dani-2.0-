@@ -67,3 +67,20 @@ def test_future_expected_start_counts_back_one_cycle():
 def test_impossible_lengths_are_refused(field, value):
     with pytest.raises(ValidationError):
         CycleSettings(start=date(2026, 11, 8), **{field: value})
+
+
+
+# --- D2-126: the light days ---------------------------------------------------------
+
+from cycle import low_energy_day  # noqa: E402
+
+
+def test_the_period_and_the_days_just_before_it_are_light_days():
+    cycle = CycleSettings(start=date(2026, 12, 10), cycle_length=28, period_length=5, confirmed=True)
+    light = [day for day in range(1, 20) if low_energy_day(date(2026, 12, day), cycle)]
+    assert light == [7, 8, 9, 10, 11, 12, 13, 14]
+
+
+def test_an_unconfirmed_start_counts_only_for_the_period_length():
+    cycle = CycleSettings(start=date(2026, 12, 1), period_length=5, confirmed=False)
+    assert [low_energy_day(date(2026, 12, day), cycle) for day in (1, 5, 6, 20)] == [True, True, False, False]

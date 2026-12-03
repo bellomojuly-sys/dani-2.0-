@@ -79,3 +79,13 @@ def estimate_phase(today, settings):
         "estimated": not settings.confirmed or cycles_done > 0,
         "next_start": next_start,
     }
+
+
+def low_energy_day(day, settings):
+    """D2-126, her planner rules: the days of the period and the ones just
+    before it ("in arrivo") are light days, no High Focus work. A start she
+    has not confirmed counts only for the period length after it: after that
+    Dani stops assuming."""
+    if not settings.confirmed and settings.start <= day:
+        return day < settings.start + timedelta(days=settings.period_length)
+    return estimate_phase(day, settings)["phase"] in ("mestruale", "in arrivo")

@@ -18,7 +18,7 @@ in, so tests use fakes and a fixed time.
 import threading
 from datetime import datetime, time, timedelta
 
-from cycle import estimate_phase
+from cycle import estimate_phase, low_energy_day
 from dashboard import order_tasks, week_from
 from models import Event, Step
 from actual_time import ratios as estimate_ratios
@@ -73,6 +73,9 @@ class Live:
         self.tasks = []
         self.events = []
         self.later_events = []  # the week after the shown one (D2-076)
+        # D2-126: day -> she said she is tired (server wires the mood diary in); a tired
+        # day is a light day for the planner, like the days of her period.
+        self.tired = lambda day: False
         self.horizon_events = []  # after that, up to the planner's horizon (D2-124): only for the plan
         self.earlier_events = []  # this week before today, for the budgets (D2-092)
         self.outcome = NOT_ASKED
@@ -257,7 +260,9 @@ class Live:
         week = [event for event in earlier + events + later + horizon if event.key not in hidden]
         # D2-122: how much longer (or shorter) her tasks of each project really take.
         ratios = estimate_ratios(done_times, project_of)
-        plan = plan_week(plannable, week + _time_already_gone(now), today, ratios=ratios)
+        light_days = {day for day in planner.planning_days(today)
+                      if (settings.cycle is not None and low_energy_day(day, settings.cycle)) or self.tired(day)}
+        plan = plan_week(plannable, week + _time_already_gone(now), today, ratios=ratios, light_days=light_days)
         reasons = {row["id"]: row["reason"] for row in outcome["priority"]} if outcome["ok"] else {}
 
         def event_row(event):
@@ -287,6 +292,7 @@ class Live:
             "blocks": [block.model_dump(mode="json") for block in plan["blocks"]],
             "unplaced": [task.id for task in plan["unplaced"]],
             "estimate_ratios": ratios,
+            "light_days": sorted(day.isoformat() for day in light_days),
             "budget_short": [{**row, "week": row["week"].isoformat()} for row in plan["short"]],
             "rejected_blocks": sorted(rejected),
             "tasks": [

@@ -1562,3 +1562,17 @@ def test_postpone_removes_the_future_blocks_and_saves_the_day_after_her_yes(tmp_
     assert read_settings(rig.path).postponed == {"t-study": date(2026, 11, 12)}
     blocks = rig.http.get("/api/state").json()["blocks"]
     assert all(b["start"][:10] >= "2026-11-12" for b in blocks if b["task_id"] == "t-study")
+
+
+
+def test_a_tired_day_in_her_diary_is_a_light_day_for_the_plan(tmp_path):
+    """D2-126: "sono stanca" (energy 1–2) makes today a light day."""
+    from mood import MoodLog
+
+    rig, log = Rig(tmp_path), MoodLog()
+    http = TestClient(create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None, mood_log=log))
+    assert http.get("/api/state").json()["light_days"] == []
+    log.set(NOW.date(), {"energy": 2})
+    assert http.get("/api/state").json()["light_days"] == [NOW.date().isoformat()]
+    log.set(NOW.date(), {"energy": 4})
+    assert http.get("/api/state").json()["light_days"] == []

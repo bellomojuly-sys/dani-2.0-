@@ -62,7 +62,7 @@ from focus import focus_prompt
 from briefing import build_briefing
 from reminders import plan_day_messages
 
-from mood import RECORD_MOOD_SCHEMA, mood_prompt
+from mood import LOW_ENERGY, RECORD_MOOD_SCHEMA, mood_prompt
 from forecast import forecast
 import competences
 from wake import snooze_messages, stopped_message
@@ -227,6 +227,12 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
     the repository. set_actual_time(task_id, minutes) writes how long a task
     really took in Notion (D2-121), or is None: then nothing is asked."""
     proposals = {}  # id -> Proposal waiting for her Confirm; lost at restart on purpose
+    if mood_log is not None:
+        # D2-126: "sono stanca" (energy 1–2 in her diary) makes that day a light day for the planner.
+        def tired(day):
+            mood = mood_log.get(day)
+            return mood is not None and mood.energy <= LOW_ENERGY
+        live.tired = tired
     closed = {}  # D2-121: task id -> title of the tasks she just closed, waiting for "quanto ci hai messo?"
 
     def remember(method, *args):

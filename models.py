@@ -44,6 +44,7 @@ class Task(BaseModel):
     order: Optional[float] = None
     # Notion "Earliest Start": no block before this day (D2-123).
     earliest_start: Optional[date] = None
+    energy: Optional[str] = None  # Notion "Energy Level": High Focus, Medium, Low, Admin (D2-126)
     # The to-dos of the task's page and its "Obiettivo:" line (D2-123), read
     # only for the tasks of her projects.
     steps: list[Step] = []

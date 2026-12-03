@@ -110,6 +110,7 @@ def task_from_page(page):
             next_action=bool((props.get("Next Action") or {}).get("checkbox", False)),
             order=(props.get("Ordine") or {}).get("number"),
             earliest_start=(earliest.get("start") or None) and earliest["start"][:10],
+            energy=_select_name(props.get("Energy Level") or {}),
         )
     except (KeyError, ValidationError) as problem:
         raise ValueError(f"Notion page {page.get('id')!r} is not a valid task: {problem}")

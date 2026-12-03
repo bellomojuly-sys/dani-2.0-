@@ -500,3 +500,19 @@ def test_no_block_before_the_earliest_start():
                earliest_start=date(2026, 12, 8))
     plan = plan_week([g02], [], date(2026, 12, 6), budgets=(("Betsy", 2),), keep_working=False)
     assert [b.start.date() for b in plan["blocks"]] == [date(2026, 12, 8)]
+
+
+
+# --- D2-126: light days ---------------------------------------------------------------
+
+def test_on_a_light_day_high_focus_moves_to_another_day_and_the_day_keeps_a_margin():
+    """Her 3 Dec: "le spostiamo a un altro giorno". Monday 7 Dec is a light day."""
+    focus = Task(id="g02", title="Betsy · G02", status="Not Started", duration_minutes=600, energy="High Focus")
+    light = Task(id="be", title="AMEXIO · BE-18 slide", status="Not Started", duration_minutes=600, energy="Low")
+    medium = Task(id="py", title="Competenze · Python", status="Not Started", duration_minutes=600)  # no level: Medium
+    plan = plan_week([focus, light, medium], [], date(2026, 12, 6), weeks=2, light_days={date(2026, 12, 7)},
+                     budgets=(("Competenze", 7), ("AMEXIO", 6), ("Betsy", 6)))
+    monday = [b for b in plan["blocks"] if b.start.date() == date(2026, 12, 7)]
+    assert {b.task_id for b in monday} == {"be", "py"}  # no High Focus on the light day
+    assert sum(int((b.end - b.start).total_seconds() // 60) for b in monday) <= 5 * 60
+    assert min(b.start.date() for b in plan["blocks"] if b.task_id == "g02") == date(2026, 12, 8)

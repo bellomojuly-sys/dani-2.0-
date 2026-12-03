@@ -37,6 +37,10 @@ SHIFT_END_HOUR = 16
 # contains one of these words (her Eitje shifts live in "lavoro").
 WORK_CALENDAR_WORDS = ("lavoro", "eitje", "turno")
 MAX_MINUTES_PER_DAY = 7 * 60
+# D2-126, her planner rules: on a light day (the period, the days before it, a day
+# she said "sono stanca") no High Focus block, and the day keeps a free margin.
+HIGH_FOCUS = "high focus"
+LIGHT_DAY_MARGIN = 2 * 60
 MIN_BLOCK_MINUTES = 30
 DEFAULT_TASK_MINUTES = 60
 SUNDAY = 6  # datetime.weekday(): Monday is 0
@@ -341,7 +345,12 @@ def _block_title(entry):
     return f"{task.title} — {step}"
 
 
-def _task_for(queue, day):
+def _light_ok(task, light):
+    """On a light day a High Focus task moves to another day (her 3 Dec)."""
+    return not light or (task.energy or "").casefold() != HIGH_FOCUS
+
+
+def _task_for(queue, day, light=False):
     """The first task of the queue still due on ``day`` (her 3 Dec: G01 is due
     Saturday 5, next week is G02). When every task is past its deadline, the
     first one: late work still has to be done. A task whose Notion "Earliest
@@ -351,7 +360,7 @@ def _task_for(queue, day):
     when no task of the project can."""
     startable = []
     for entry in queue:
-        if entry[0].earliest_start is not None and entry[0].earliest_start > day:
+        if (entry[0].earliest_start is not None and entry[0].earliest_start > day) or not _light_ok(entry[0], light):
             break
         startable.append(entry)
     for entry in startable:
@@ -361,7 +370,7 @@ def _task_for(queue, day):
 
 
 def plan_week(tasks, events, today, budgets=DEFAULT_BUDGETS, keep_working=True, anchors=None, ratios=None,
-              weeks=None):
+              weeks=None, light_days=frozenset()):
     """Plan this week (from today) and the following ones (``weeks`` in all),
     Monday to Saturday. The work goes on from one week to the next (D2-124):
     what a week's blocks cover is not planned again the week after, so the
@@ -385,6 +394,10 @@ def plan_week(tasks, events, today, budgets=DEFAULT_BUDGETS, keep_working=True, 
     did not fit, as {"week", "project", "minutes"}.
     """
     days = planning_days(today, weeks)
+
+    def day_cap(day):
+        return MAX_MINUTES_PER_DAY - (LIGHT_DAY_MARGIN if day in light_days else 0)
+
     anchors = WEEKLY_ANCHORS if anchors is None else anchors
     events = list(events) + anchor_events(days, anchors)
     of_day = {day: [e for e in events if e.start.date() == day] for day in days}
@@ -431,10 +444,10 @@ def plan_week(tasks, events, today, budgets=DEFAULT_BUDGETS, keep_working=True, 
                         # Less than a short block left: the budget is met (no 30-minute scraps).
                         if need[project] < MIN_PROJECT_BLOCK_MINUTES or not queue[project]:
                             continue
-                        room = MAX_MINUTES_PER_DAY - used[day]
+                        room = day_cap(day) - used[day]
                         if min(need[project], room) < MIN_PROJECT_BLOCK_MINUTES:
                             continue
-                        entry = _task_for(queue[project], day)
+                        entry = _task_for(queue[project], day, day in light_days)
                         if entry is None:
                             continue
                         # Never longer than what is left of the task's estimate.
@@ -485,7 +498,7 @@ def plan_week(tasks, events, today, budgets=DEFAULT_BUDGETS, keep_working=True, 
         # Not before its Earliest Start or the day she moved it to (D2-123, D2-125).
         for day in (day for day in days if day.weekday() != SATURDAY
                     and (task.earliest_start is None or day >= task.earliest_start)):
-            if used[day] + minutes > MAX_MINUTES_PER_DAY:
+            if used[day] + minutes > day_cap(day) or not _light_ok(task, day in light_days):
                 continue
             cut = _take(slots[day], minutes, minutes)
             if cut is not None:

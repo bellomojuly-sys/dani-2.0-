@@ -35,6 +35,7 @@ def test_task_from_page_maps_every_planning_field():
     assert task.next_action is True
     assert task.order == 2  # Notion "Ordine" (D2-117)
     assert task.earliest_start == date(2026, 11, 11)  # Notion "Earliest Start" (D2-123)
+    assert task.energy == "High Focus"  # Notion "Energy Level" (D2-126)
 
 
 def test_empty_optional_properties_become_none():
