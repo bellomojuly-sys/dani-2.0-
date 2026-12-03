@@ -16,6 +16,14 @@ from pydantic import BaseModel, Field, model_validator
 AMSTERDAM = ZoneInfo("Europe/Amsterdam")
 
 
+class Step(BaseModel):
+    """One sub-phase of a task, a to-do in its Notion page (D2-123):
+    "Studio: host, client e server MCP…", "Build: piccolo server MCP"."""
+
+    text: str = Field(min_length=1)
+    done: bool = False
+
+
 class Task(BaseModel):
     """One row of the Notion Tasks database, with only the fields planning needs.
 
@@ -34,6 +42,12 @@ class Task(BaseModel):
     next_action: bool = False
     # Notion "Ordine": the task's place in its project's roadmap (D2-117).
     order: Optional[float] = None
+    # Notion "Earliest Start": no block before this day (D2-123).
+    earliest_start: Optional[date] = None
+    # The to-dos of the task's page and its "Obiettivo:" line (D2-123), read
+    # only for the tasks of her projects.
+    steps: list[Step] = []
+    goal: Optional[str] = None
 
 
 class Project(BaseModel):

@@ -97,6 +97,7 @@ def task_from_page(page):
     """
     props = page.get("properties", {})
     due = (props.get("Due Date") or {}).get("date") or {}
+    earliest = (props.get("Earliest Start") or {}).get("date") or {}
     try:
         return Task(
             id=page["id"],
@@ -108,6 +109,7 @@ def task_from_page(page):
             priority=_select_name(props.get("Priority") or {}),
             next_action=bool((props.get("Next Action") or {}).get("checkbox", False)),
             order=(props.get("Ordine") or {}).get("number"),
+            earliest_start=(earliest.get("start") or None) and earliest["start"][:10],
         )
     except (KeyError, ValidationError) as problem:
         raise ValueError(f"Notion page {page.get('id')!r} is not a valid task: {problem}")
@@ -361,6 +363,22 @@ def page_text(token, page_id, http=get_json, limit=MAX_PAGE_CHARS):
     if len(text) > limit:
         return text[:limit] + "\n[... page cut here]"
     return text
+
+
+def task_steps(token, page_id, http=get_json):
+    """D2-123: the sub-phases of a task page, its top-level to-dos in order
+    ({"text", "done"}), and its "Obiettivo:" line (or None). One GET of the
+    page's first 100 blocks; read-only."""
+    answer = http(f"{API}/blocks/{page_id}/children?page_size=100", _headers(token))
+    steps, goal = [], None
+    for block in answer.get("results", []):
+        kind = block.get("type")
+        text = _plain_text((block.get(kind) or {}).get("rich_text"))
+        if kind == "to_do" and text.strip():
+            steps.append({"text": text.strip(), "done": bool(block["to_do"].get("checked"))})
+        elif goal is None and text.casefold().startswith("obiettivo"):
+            goal = text.split(":", 1)[-1].strip() or None
+    return {"steps": steps, "goal": goal}
 
 
 # --- D2-057: token usage, one row per day, model and kind -----------------------

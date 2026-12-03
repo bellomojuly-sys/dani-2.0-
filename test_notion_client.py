@@ -34,6 +34,7 @@ def test_task_from_page_maps_every_planning_field():
     assert task.priority == "P1 - Critical"
     assert task.next_action is True
     assert task.order == 2  # Notion "Ordine" (D2-117)
+    assert task.earliest_start == date(2026, 11, 11)  # Notion "Earliest Start" (D2-123)
 
 
 def test_empty_optional_properties_become_none():
@@ -560,3 +561,28 @@ def test_query_done_times_reads_both_times_and_skips_incomplete_rows():
     filters = seen["body"]["filter"]["and"]
     assert {"property": "Status", "select": {"equals": "Done"}} in filters
     assert {"property": "Actual Time", "number": {"is_not_empty": True}} in filters
+
+
+def test_task_steps_reads_the_to_dos_in_order_and_the_goal():
+    from notion_client import task_steps
+
+    def block(kind, text, **extra):
+        return {"type": kind, kind: {"rich_text": [{"plain_text": text}], **extra}}
+
+    seen = []
+
+    def http(url, headers):
+        seen.append(url)
+        return {"results": [
+            block("paragraph", "Obiettivo: MCP e permessi; retrieval con citazioni."),
+            block("heading_3", "Sottofasi"),
+            block("to_do", "Studio: host, client e server MCP", checked=True),
+            block("to_do", "Build: piccolo server MCP", checked=False),
+            block("to_do", "  ", checked=False),
+        ]}
+
+    assert task_steps("tok", "page-1", http=http) == {
+        "steps": [{"text": "Studio: host, client e server MCP", "done": True},
+                  {"text": "Build: piccolo server MCP", "done": False}],
+        "goal": "MCP e permessi; retrieval con citazioni."}
+    assert seen == ["https://api.notion.com/v1/blocks/page-1/children?page_size=100"]

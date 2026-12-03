@@ -23,6 +23,8 @@ nowhere in the week stays in ``unplaced``: it is reported, never squeezed in.
 
 from datetime import date, datetime, time, timedelta
 
+from typing import Optional
+
 from pydantic import BaseModel
 
 from models import AMSTERDAM, Event
@@ -41,12 +43,16 @@ SUNDAY = 6  # datetime.weekday(): Monday is 0
 
 
 class StudyBlock(BaseModel):
-    """One planned block: which task, from when to when."""
+    """One planned block: which task, from when to when. ``step`` is the
+    sub-phase of the task it is for and ``goal`` the task's "Obiettivo"
+    (D2-123), when its Notion page has them."""
 
     task_id: str
     title: str
     start: datetime
     end: datetime
+    step: Optional[str] = None
+    goal: Optional[str] = None
 
 
 def is_work_event(event):
@@ -271,34 +277,75 @@ def _take(slots, wanted, minimum):
     return None
 
 
+BUILD_WORDS = ("build", "test", "gate", "implement", "costru", "integr", "deploy")
+BUILD_WEIGHT = 2  # her 3 Dec: "sicuramente ci metterò più tempo a costruire che a studiare"
+
+
+def step_weight(text):
+    """A building step weighs BUILD_WEIGHT, a study step 1."""
+    return BUILD_WEIGHT if any(word in text.casefold() for word in BUILD_WORDS) else 1
+
+
 def _still_to_plan(tasks, week_events, ratio=1.0):
-    """[task, minutes left or None] for the tasks of a project that the week's
-    calendar does not already hold (her 3 Dec: "AMEXIO a lezione · BE-17b" on
-    Monday is BE-17b, do not plan it again). A task with an estimate keeps what
-    the calendar does not cover; one without an estimate is planned only if no
-    event of the week names it (same code, or its title)."""
+    """[task, minutes left or None, step or None] for the work of a project
+    that the week's calendar does not already hold (her 3 Dec: "AMEXIO a
+    lezione · BE-17b" on Monday is BE-17b, do not plan it again). A task with
+    an estimate keeps what the calendar does not cover; one without an
+    estimate is planned only if no event of the week names it (same code, or
+    its title). An estimate is first multiplied by ``ratio``, how much longer
+    (or shorter) her tasks of this project really take (D2-122).
+
+    D2-123: a task whose page has sub-phases (to-dos) becomes one entry per
+    open sub-phase, in order; its estimate is shared among all its
+    sub-phases by weight (building counts double), so the open ones keep
+    their share and what the calendar covers is taken from the first ones."""
     left = []
     for task in tasks:
         covering = [event for event in week_events if covers(event, task)]
+        open_steps = [step for step in task.steps if not step.done]
         if task.duration_minutes is None:
             if not covering:
-                left.append([task, None])
+                left.append([task, None, open_steps[0].text if open_steps else None])
             continue
         done = sum(int((event.end - event.start).total_seconds() // 60) for event in covering)
         estimate = round(task.duration_minutes * ratio)
-        if estimate - done > 0:
-            left.append([task, estimate - done])
+        if not open_steps:
+            if estimate - done > 0:
+                left.append([task, estimate - done, None])
+            continue
+        total = sum(step_weight(step.text) for step in task.steps)
+        for step in open_steps:
+            share = round(estimate * step_weight(step.text) / total)
+            taken = min(done, share)
+            done -= taken
+            if share - taken > 0:
+                left.append([task, share - taken, step.text])
     return left
+
+
+STEP_TITLE_CHARS = 60
+
+
+def _block_title(entry):
+    """"Betsy · G02 MCP + RAG — Studio: host, client e server MCP…" (D2-123)."""
+    task, _, step = entry
+    if not step:
+        return task.title
+    step = step if len(step) <= STEP_TITLE_CHARS else step[:STEP_TITLE_CHARS - 1].rstrip() + "…"
+    return f"{task.title} — {step}"
 
 
 def _task_for(queue, day):
     """The first task of the queue still due on ``day`` (her 3 Dec: G01 is due
     Saturday 5, next week is G02). When every task is past its deadline, the
-    first one: late work still has to be done."""
-    for entry in queue:
+    first one: late work still has to be done. A task whose Notion "Earliest
+    Start" is after ``day`` cannot be started yet (D2-123): None when no
+    task of the project can."""
+    startable = [entry for entry in queue if entry[0].earliest_start is None or entry[0].earliest_start <= day]
+    for entry in startable:
         if entry[0].deadline is None or entry[0].deadline >= day:
             return entry
-    return queue[0]
+    return startable[0] if startable else None
 
 
 def plan_week(tasks, events, today, budgets=DEFAULT_BUDGETS, keep_working=True, anchors=None, ratios=None):
@@ -364,16 +411,27 @@ def plan_week(tasks, events, today, budgets=DEFAULT_BUDGETS, keep_working=True, 
                         if min(need[project], room) < MIN_PROJECT_BLOCK_MINUTES:
                             continue
                         entry = _task_for(queue[project], day)
+                        if entry is None:
+                            continue
                         # Never longer than what is left of the task's estimate.
                         left = entry[1] if entry[1] is not None else PROJECT_BLOCK_MINUTES
                         wanted = min(PROJECT_BLOCK_MINUTES, need[project], room, left)
+                        # No scrap of a step under an hour (D2-123): 144 minutes become two
+                        # blocks of 72, not 120 + 24; 72 minutes that do not fit in what is
+                        # left of the day go whole to the next day, not 60 + 12.
+                        if entry[1] is not None and 0 < left - wanted < MIN_PROJECT_BLOCK_MINUTES:
+                            if left // 2 >= MIN_PROJECT_BLOCK_MINUTES:
+                                wanted = min(wanted, left // 2)
+                            elif room < left:
+                                continue
                         minimum = min(MIN_PROJECT_BLOCK_MINUTES, wanted)
                         lists = [slots[day], in_lessons[day]] if _in_lesson_allowed(entry[0]) else [slots[day]]
                         cut = _take_earliest(lists, wanted, minimum)
                         if cut is None:
                             continue
                         minutes = int((cut[1] - cut[0]).total_seconds() // 60)
-                        blocks.append(StudyBlock(task_id=entry[0].id, title=entry[0].title, start=cut[0], end=cut[1]))
+                        blocks.append(StudyBlock(task_id=entry[0].id, title=_block_title(entry), start=cut[0],
+                                                 end=cut[1], step=entry[2], goal=entry[0].goal))
                         used[day] += minutes
                         need[project] -= minutes
                         if entry[1] is not None:

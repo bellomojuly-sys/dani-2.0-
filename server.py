@@ -1415,7 +1415,7 @@ if __name__ == "__main__":  # pragma: no cover
     from notion_client import mark_done as notion_mark_done
     from notion_client import set_actual_time as notion_set_actual_time
     from notion_client import set_status as notion_set_status
-    from notion_client import page_text, query_open_tasks, query_projects, query_recent_done, query_done_times
+    from notion_client import page_text, query_open_tasks, query_projects, query_recent_done, query_done_times, task_steps
     from notion_client import database_rows, search as search_notion_pages
     from notion_client import query_usage, save_usage
     from reader import build_read_tools, parse_pages
@@ -1447,7 +1447,7 @@ if __name__ == "__main__":  # pragma: no cover
     delete_event = move_event = create_block = create_task = None
     if demo:
         fetch_tasks, fetch_events = demo_sources()
-        fetch_recent_done = fetch_done_times = None
+        fetch_recent_done = fetch_done_times = fetch_steps = None
         clock = lambda: datetime.combine(date(2026, 11, 10), datetime.now(AMSTERDAM).time(), tzinfo=AMSTERDAM)
         mark_done = lambda task_id: True  # demo: nothing is written to Notion
         set_status = lambda task_id, status: True
@@ -1461,6 +1461,7 @@ if __name__ == "__main__":  # pragma: no cover
         fetch_tasks = lambda: query_open_tasks(env["notion_token"], env["notion_database_id"])
         fetch_recent_done = lambda since: query_recent_done(env["notion_token"], env["notion_database_id"], since)
         fetch_done_times = lambda: query_done_times(env["notion_token"], env["notion_database_id"])
+        fetch_steps = lambda task_id: task_steps(env["notion_token"], task_id)
         fetch_events = lambda start, end: read_calendars(env["ics_urls"], start, end)
         clock = lambda: datetime.now(AMSTERDAM)
         mark_done = lambda task_id: notion_mark_done(env["notion_token"], task_id)
@@ -1498,7 +1499,7 @@ if __name__ == "__main__":  # pragma: no cover
                 create_block = lambda title, start, end: gcal_client.create_event(token(), study_id, title, start, end)
 
     prioritize = lambda tasks, today, context: ask_priority(priority_client, tasks, today, context)[0]
-    live = Live(fetch_tasks, fetch_events, prioritize, clock, fetch_recent_done, fetch_done_times)
+    live = Live(fetch_tasks, fetch_events, prioritize, clock, fetch_recent_done, fetch_done_times, fetch_steps)
     # D2-056: what the chat may read by itself. Projects & Goals and the pages
     # are optional: without their .env lines those tools are simply not offered.
     fetch_projects = fetch_text = notion_search = fetch_rows = None

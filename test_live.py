@@ -1,7 +1,7 @@
 """The cache with fake sources and a fixed clock: no Notion, no download, no LLM."""
 
 import json
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import pytest
 
@@ -297,3 +297,30 @@ def test_the_real_times_of_done_tasks_reach_the_planner_and_a_failure_keeps_them
     assert state["estimate_ratios"] == {"AMEXIO": 2.0}
     first_week = [b for b in state["blocks"] if b["start"] < "2026-11-16"]
     assert sum((datetime.fromisoformat(b["end"]) - datetime.fromisoformat(b["start"])).seconds for b in first_week) == 2 * 3600
+
+
+
+def test_the_sub_phases_of_project_tasks_are_read_at_most_every_five_minutes():
+    from models import Task
+
+    clock = {"now": NOW}
+    asked = []
+
+    def steps(task_id):
+        asked.append(task_id)
+        if len(asked) > 1:
+            raise RuntimeError("Notion 502")
+        return {"steps": [{"text": "Build: server MCP", "done": False}], "goal": "MCP"}
+
+    tasks = [Task(id="g02", title="Betsy · G02", status="Not Started", duration_minutes=60),
+             Task(id="d", title="D2-103 — Calendario", status="Not Started")]
+    live = Live(lambda: tasks, lambda start, end: [], lambda *a: {"ok": False, "reason": "x", "priority": None},
+                clock=lambda: clock["now"], fetch_steps=steps)
+    live.refresh("notion")
+    live.refresh("notion")  # within 5 minutes: not read again
+    assert asked == ["g02"]  # only the project task
+    clock["now"] = NOW + timedelta(minutes=6)
+    live.refresh("notion")  # read again, fails: the last good steps stay
+    assert asked == ["g02", "g02"]
+    g02 = live.find_task("g02")
+    assert [s.text for s in g02.steps] == ["Build: server MCP"] and g02.goal == "MCP"

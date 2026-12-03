@@ -11,6 +11,7 @@
         "Due Date": {"type": "date", "date": {"start": "2026-11-12", "end": null}},
         "Estimated Time": {"type": "number", "number": 90},
         "Ordine": {"type": "number", "number": 2},
+        "Earliest Start": {"type": "date", "date": {"start": "2026-11-11", "end": null}},
         "Priority": {"type": "select", "select": {"name": "P1 - Critical"}},
         "Next Action": {"type": "checkbox", "checkbox": true}
       }

@@ -20,12 +20,13 @@ from datetime import datetime, time, timedelta
 
 from cycle import estimate_phase
 from dashboard import order_tasks, week_from
-from models import Event
+from models import Event, Step
 from actual_time import ratios as estimate_ratios
 from planner import plan_week, project_of
 
 RECENT_DAYS = 7  # the tasks she closed in the last week are in the chat (D2-084)
-LATER_DAYS = 7  # the week after the shown one, read only for the chat (D2-076)
+LATER_DAYS = 7
+STEPS_SECONDS = 300  # D2-123: a task page's sub-phases are read again at most every 5 minutes  # the week after the shown one, read only for the chat (D2-076)
 NOT_ASKED = {"ok": False, "reason": "regola: scadenza, etichetta, next action", "priority": None}
 
 
@@ -49,10 +50,12 @@ def _time_already_gone(now):
 
 
 class Live:
-    def __init__(self, fetch_tasks, fetch_events, prioritize, clock, fetch_recent_done=None, fetch_done_times=None):
+    def __init__(self, fetch_tasks, fetch_events, prioritize, clock, fetch_recent_done=None, fetch_done_times=None,
+                 fetch_steps=None):
         """fetch_tasks() -> [Task]; fetch_events(start, end) -> [Event];
         fetch_recent_done(since) -> [{"title", "area", "done"}] or None (D2-084);
         fetch_done_times() -> [{"title", "estimated", "actual"}] or None (D2-122);
+        fetch_steps(task_id) -> {"steps": [{"text", "done"}], "goal"} or None (D2-123);
         prioritize(tasks, today, context) -> outcome dict (see agent.final_outcome);
         clock() -> the current Amsterdam datetime."""
         self.fetch_tasks = fetch_tasks
@@ -60,6 +63,8 @@ class Live:
         self.recent_done = []  # D2-084: what she closed in the last RECENT_DAYS days
         self.fetch_done_times = fetch_done_times
         self.done_times = []  # D2-122: Done tasks with estimated and real time
+        self.fetch_steps = fetch_steps
+        self.steps_cache = {}  # D2-123: task id -> (read at, {"steps", "goal"})
         self.fetch_events = fetch_events
         self.prioritize = prioritize
         self.clock = clock
@@ -84,6 +89,25 @@ class Live:
             "error": None if failure is None else _message(failure),
         }
 
+    def _with_steps(self, task):
+        """D2-123: a task of her projects with the sub-phases of its page. Each
+        page is read again at most every STEPS_SECONDS; a failed read keeps the
+        last good steps (or none)."""
+        if self.fetch_steps is None or project_of(task.title) is None:
+            return task
+        now = self.clock()
+        cached = self.steps_cache.get(task.id)
+        if cached is None or (now - cached[0]).total_seconds() >= STEPS_SECONDS:
+            try:
+                self.steps_cache[task.id] = (now, self.fetch_steps(task.id))
+            except Exception:
+                pass
+        cached = self.steps_cache.get(task.id)
+        if cached is None:
+            return task
+        return task.model_copy(update={"steps": [Step(**step) for step in cached[1]["steps"]],
+                                       "goal": cached[1].get("goal")})
+
     def refresh_tasks(self):
         try:
             tasks = self.fetch_tasks()
@@ -103,6 +127,7 @@ class Live:
                 times = self.fetch_done_times()
             except Exception:  # the estimates keep the last good ratios
                 times = None
+        tasks = [self._with_steps(task) for task in tasks]
         with self.lock:
             self.tasks = tasks
             if recent is not None:

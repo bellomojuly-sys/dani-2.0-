@@ -457,3 +457,44 @@ def test_an_estimate_is_multiplied_by_its_project_ratio():
     same = plan_week(tasks, [], date(2026, 12, 6), budgets=(("AMEXIO", 4),), keep_working=False,
                      ratios={"Betsy": 2.0})
     assert [b.task_id for b in same["blocks"]] == ["a", "b"]  # another project's ratio changes nothing
+
+
+
+# --- D2-123: a task's sub-phases from its Notion page, and its Earliest Start ----------
+
+from models import Step  # noqa: E402
+
+G02_STEPS = [Step(text="Studio: host, client e server MCP"), Step(text="Spiegazione a voce"),
+             Step(text="Build: piccolo server MCP"), Step(text="Build: knowledge base fornitori"),
+             Step(text="Test verdi, evidence salvata"), Step(text="Gate + Decision Log")]
+
+
+def test_the_blocks_follow_the_open_sub_phases_and_building_weighs_double():
+    """Her 3 Dec: "dividimi Betsy G02 in studio e building; ci metterò più
+    tempo a costruire". 12 h over weights 1+1+2+2+2+2 = 10: 72 min per study
+    step, 144 per building step, placed as two blocks of 72 (no 24-minute scrap)."""
+    g02 = Task(id="g02", title="Betsy · G02 MCP + RAG", status="Not Started", duration_minutes=720,
+               steps=G02_STEPS, goal="MCP e permessi")
+    plan = plan_week([g02], [], date(2026, 12, 6), budgets=(("Betsy", 12),), keep_working=False)
+    steps = [(b.step, int((b.end - b.start).total_seconds() // 60)) for b in plan["blocks"]]
+    assert steps[:4] == [("Studio: host, client e server MCP", 72), ("Spiegazione a voce", 72),
+                         ("Build: piccolo server MCP", 72), ("Build: piccolo server MCP", 72)]
+    assert all(minutes >= 60 for _, minutes in steps)
+    assert plan["blocks"][0].title == "Betsy · G02 MCP + RAG — Studio: host, client e server MCP"
+    assert plan["blocks"][0].goal == "MCP e permessi"
+    assert sum(m for _, m in steps) == 720
+
+
+def test_a_ticked_sub_phase_is_skipped_and_its_share_is_not_planned():
+    done = [step.model_copy(update={"done": True}) for step in G02_STEPS[:2]] + G02_STEPS[2:]
+    g02 = Task(id="g02", title="Betsy · G02", status="In Progress", duration_minutes=720, steps=done)
+    plan = plan_week([g02], [], date(2026, 12, 6), budgets=(("Betsy", 12),), keep_working=False)
+    assert plan["blocks"][0].step == "Build: piccolo server MCP"
+    assert sum(int((b.end - b.start).total_seconds() // 60) for b in plan["blocks"]) == 720 - 144
+
+
+def test_no_block_before_the_earliest_start():
+    g02 = Task(id="g02", title="Betsy · G02", status="Not Started", duration_minutes=120,
+               earliest_start=date(2026, 12, 8))
+    plan = plan_week([g02], [], date(2026, 12, 6), budgets=(("Betsy", 2),), keep_working=False)
+    assert [b.start.date() for b in plan["blocks"]] == [date(2026, 12, 8)]
