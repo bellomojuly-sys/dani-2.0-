@@ -33,11 +33,12 @@ def test_task_from_page_maps_every_planning_field():
     assert task.duration_minutes == 90
     assert task.priority == "P1 - Critical"
     assert task.next_action is True
+    assert task.order == 2  # Notion "Ordine" (D2-117)
 
 
 def test_empty_optional_properties_become_none():
     task = task_from_page(FIXTURE["results"][1])
-    assert task.deadline is None and task.duration_minutes is None
+    assert task.deadline is None and task.duration_minutes is None and task.order is None
 
 
 def test_a_datetime_deadline_is_cut_to_its_date():

@@ -90,7 +90,8 @@ def task_from_page(page):
     """Map one Notion page of the Tasks database to a typed Task.
 
     Property names are the real ones of Giulia's database ("Task Name",
-    "Area", "Status", "Due Date", "Estimated Time", "Priority", "Next Action").
+    "Area", "Status", "Due Date", "Estimated Time", "Priority", "Next Action",
+    "Ordine").
     A page with a missing or wrong field raises ValueError naming the page, so
     a bad row is never silently turned into a task.
     """
@@ -106,6 +107,7 @@ def task_from_page(page):
             duration_minutes=(props.get("Estimated Time") or {}).get("number"),
             priority=_select_name(props.get("Priority") or {}),
             next_action=bool((props.get("Next Action") or {}).get("checkbox", False)),
+            order=(props.get("Ordine") or {}).get("number"),
         )
     except (KeyError, ValidationError) as problem:
         raise ValueError(f"Notion page {page.get('id')!r} is not a valid task: {problem}")

@@ -302,6 +302,11 @@ def plan_week(tasks, events, today, budgets=DEFAULT_BUDGETS, keep_working=True):
     for task in tasks:
         project = project_of(task.title)
         (by_project[project] if project in by_project else others).append(task)
+    # Her planner rules (D2-117): inside a project the steps go in roadmap
+    # order, Notion "Ordine" — "si anticipa, mai si salta un passo". Tasks
+    # without an Ordine follow, in the priority order they came in.
+    for project in by_project:
+        by_project[project].sort(key=lambda task: (task.order is None, task.order or 0))
 
     weeks = sorted({day - timedelta(days=day.weekday()) for day in days})
     for monday in weeks:

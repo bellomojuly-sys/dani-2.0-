@@ -32,6 +32,8 @@ class Task(BaseModel):
     duration_minutes: Optional[int] = Field(default=None, gt=0)
     priority: Optional[str] = None
     next_action: bool = False
+    # Notion "Ordine": the task's place in its project's roadmap (D2-117).
+    order: Optional[float] = None
 
 
 class Project(BaseModel):

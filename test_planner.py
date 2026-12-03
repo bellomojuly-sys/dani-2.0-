@@ -392,3 +392,18 @@ def test_less_than_an_hour_left_of_a_budget_is_no_block_and_not_short():
     plan = plan_week([_task("g", title="Betsy · G02")], [lesson, _event(NEXT_MONDAY, 13, 16, title="Betsy · altro")],
                      date(2026, 12, 6), budgets=(("Betsy", 5.5),), keep_working=False)
     assert plan["blocks"] == [] and plan["short"] == []
+
+
+# --- D2-117: the steps of a project in roadmap order ---------------------------------
+
+
+def test_inside_a_project_the_steps_follow_the_roadmap_order():
+    """Her planner rules: "si anticipa, mai si salta un passo". The priority
+    puts BE-17b first, but "Chiudere il case model v2" is step 1 of AMEXIO."""
+    tasks = [
+        Task(id="be17", title="BE-17b · AMEXIO · Robin", status="Not Started", order=3),
+        Task(id="loose", title="AMEXIO · senza ordine", status="Not Started"),
+        Task(id="case", title="AMEXIO · Chiudere il case model v2", status="In Progress", order=1, duration_minutes=120),
+    ]
+    plan = plan_week(tasks, [], date(2026, 12, 6), budgets=(("AMEXIO", 4),), keep_working=False)
+    assert [b.task_id for b in plan["blocks"]] == ["case", "be17"]  # step 1, then step 3; no Ordine goes last
