@@ -370,7 +370,7 @@ def _task_for(queue, day, light=False):
 
 
 def plan_week(tasks, events, today, budgets=DEFAULT_BUDGETS, keep_working=True, anchors=None, ratios=None,
-              weeks=None, light_days=frozenset()):
+              weeks=None, light_days=frozenset(), week_budgets=None):
     """Plan this week (from today) and the following ones (``weeks`` in all),
     Monday to Saturday. The work goes on from one week to the next (D2-124):
     what a week's blocks cover is not planned again the week after, so the
@@ -426,7 +426,10 @@ def plan_week(tasks, events, today, budgets=DEFAULT_BUDGETS, keep_working=True, 
         week_days = [day for day in days if day - timedelta(days=day.weekday()) == monday]
         week_events = [event for event in events if not event.all_day
                        and monday <= event.start.date() < monday + timedelta(days=7)]
-        need = {project: hours * 60 - minutes_in_calendar(events, project, monday) for project, hours in budgets}
+        # D2-127: the week's own split, when the model chose one for it; else the defaults.
+        hours_of = dict((week_budgets or {}).get(monday, budgets))
+        need = {project: int(hours_of.get(project, hours) * 60) - minutes_in_calendar(events, project, monday)
+                for project, hours in budgets}
         # A task without an estimate never runs out: it is planned in every week whose
         # calendar does not already name it.
         queue = {project: [entry for entry in work[project]

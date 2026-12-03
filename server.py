@@ -1474,6 +1474,7 @@ if __name__ == "__main__":  # pragma: no cover
     from dashboard import ask_priority, demo_sources, load_settings
     from ical_client import read_calendars
     from live import Live
+    from split import ask_split
     from models import AMSTERDAM
     from notion_client import create_task as notion_create_task
     from notion_client import mark_done as notion_mark_done
@@ -1507,6 +1508,9 @@ if __name__ == "__main__":  # pragma: no cover
     usage_log = UsageLog(lambda: datetime.now(AMSTERDAM).date())
     chat_client = MeteredClient(model_client, usage_log, "chat") if model_client else None
     priority_client = MeteredClient(model_client, usage_log, "priority") if model_client else None
+    split_client = MeteredClient(model_client, usage_log, "split") if model_client else None
+    # D2-127: the week's hours chosen by the model, asked only when her context or the weeks change.
+    choose_split = (lambda context, facts: ask_split(split_client, context, facts)) if split_client else None
     voice_client = OpenAI(api_key=openai_key) if openai_key else None
 
     delete_event = move_event = create_block = create_task = None
@@ -1568,7 +1572,8 @@ if __name__ == "__main__":  # pragma: no cover
                     token(), study_id, title, start, end, description)
 
     prioritize = lambda tasks, today, context: ask_priority(priority_client, tasks, today, context)[0]
-    live = Live(fetch_tasks, fetch_events, prioritize, clock, fetch_recent_done, fetch_done_times, fetch_steps)
+    live = Live(fetch_tasks, fetch_events, prioritize, clock, fetch_recent_done, fetch_done_times, fetch_steps,
+                choose_split=choose_split)
     # D2-056: what the chat may read by itself. Projects & Goals and the pages
     # are optional: without their .env lines those tools are simply not offered.
     fetch_projects = fetch_text = notion_search = fetch_rows = None
@@ -1760,6 +1765,11 @@ if __name__ == "__main__":  # pragma: no cover
         if character:
             character.refresh()
         refresh_focus()
+        try:
+            live.update_split(combine(life.current() if life else "", read_settings(settings_path).context,
+                                      character.current() if character else ""))
+        except Exception as failure:  # never stops the refresh loop
+            print(f"split: {failure!r}")
     app = create_app(live, mark_done, chat_client, voice_client, pin, settings_path,
                      delete_event=delete_event, move_event=move_event, create_block=create_block,
                      create_task=create_task, read_tools=read_tools, usage_log=usage_log, life=life,

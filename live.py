@@ -23,6 +23,7 @@ from dashboard import order_tasks, week_from
 from models import Event, Step
 from actual_time import ratios as estimate_ratios
 import planner
+from split import build_split, free_hours, week_facts
 from postpone import postponed_tasks
 from planner import plan_week, project_of
 
@@ -53,7 +54,7 @@ def _time_already_gone(now):
 
 class Live:
     def __init__(self, fetch_tasks, fetch_events, prioritize, clock, fetch_recent_done=None, fetch_done_times=None,
-                 fetch_steps=None):
+                 fetch_steps=None, choose_split=None):
         """fetch_tasks() -> [Task]; fetch_events(start, end) -> [Event];
         fetch_recent_done(since) -> [{"title", "area", "done"}] or None (D2-084);
         fetch_done_times() -> [{"title", "estimated", "actual"}] or None (D2-122);
@@ -76,7 +77,10 @@ class Live:
         # D2-126: day -> she said she is tired (server wires the mood diary in); a tired
         # day is a light day for the planner, like the days of her period.
         self.tired = lambda day: False
-        self.horizon_events = []  # after that, up to the planner's horizon (D2-124): only for the plan
+        self.horizon_events = []
+        # D2-127: the week's split of hours chosen by the model, {monday: {"budgets", "reason"}}.
+        self.choose_split = choose_split
+        self.week_split, self.split_signature, self.split_problems = {}, None, []  # after that, up to the planner's horizon (D2-124): only for the plan
         self.earlier_events = []  # this week before today, for the budgets (D2-092)
         self.outcome = NOT_ASKED
         self.priority_signature = None
@@ -204,6 +208,33 @@ class Live:
             self.priority_signature = signature
         return True
 
+    # --- D2-127: the week's split of hours --------------------------------
+
+    def update_split(self, context):
+        """Ask the model for the split of every week of the horizon, only when
+        what it looks at changed. Returns True if it asked. A failure or an
+        invalid week keeps the defaults for that week (``split_problems``)."""
+        if self.choose_split is None:
+            return False
+        today = self.clock().date()
+        mondays = sorted({day - timedelta(days=day.weekday()) for day in planner.planning_days(today)})
+        with self.lock:
+            tasks = list(self.tasks)
+            events = [event for event in self.earlier_events + self.events + self.later_events + self.horizon_events
+                      if not event.all_day]
+        facts = week_facts(mondays, tasks, events)
+        signature = (context.strip(), tuple(facts))
+        if signature == self.split_signature:
+            return False
+        free = {monday: free_hours(monday, events) for monday in mondays}
+        try:
+            chosen, problems = build_split(self.choose_split(context, facts), set(mondays), free)
+        except Exception as failure:  # the model or the network: the defaults stay
+            chosen, problems = {}, [f"model: {type(failure).__name__}: {failure}"[:200]]
+        with self.lock:
+            self.week_split, self.split_problems, self.split_signature = chosen, problems, signature
+        return True
+
     # --- looking things up and ticking --------------------------------------
 
     def find_task(self, task_id):
@@ -262,7 +293,10 @@ class Live:
         ratios = estimate_ratios(done_times, project_of)
         light_days = {day for day in planner.planning_days(today)
                       if (settings.cycle is not None and low_energy_day(day, settings.cycle)) or self.tired(day)}
-        plan = plan_week(plannable, week + _time_already_gone(now), today, ratios=ratios, light_days=light_days)
+        with self.lock:
+            split = dict(self.week_split)
+        plan = plan_week(plannable, week + _time_already_gone(now), today, ratios=ratios, light_days=light_days,
+                         week_budgets={monday: row["budgets"] for monday, row in split.items()})
         reasons = {row["id"]: row["reason"] for row in outcome["priority"]} if outcome["ok"] else {}
 
         def event_row(event):
@@ -293,6 +327,8 @@ class Live:
             "unplaced": [task.id for task in plan["unplaced"]],
             "estimate_ratios": ratios,
             "light_days": sorted(day.isoformat() for day in light_days),
+            "week_hours": [{"week": monday.isoformat(), "hours": dict(row["budgets"]), "reason": row["reason"]}
+                           for monday, row in sorted(split.items())],
             "budget_short": [{**row, "week": row["week"].isoformat()} for row in plan["short"]],
             "rejected_blocks": sorted(rejected),
             "tasks": [
