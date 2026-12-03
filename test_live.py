@@ -251,9 +251,9 @@ def test_the_state_plans_by_budget_and_this_mondays_hours_count():
     from models import Event, Task
 
     def fetch(start, end):
-        # Monday 9 Nov (before "today", Tuesday 10): 2 h of Betsy already done.
+        # Monday 9 Nov (before "today", Tuesday 10): 2 h of Betsy already done (on another part).
         monday = datetime(2026, 11, 9, 10, tzinfo=AMSTERDAM)
-        return [Event(calendar="studio", title="Betsy · G01", start=monday, end=monday.replace(hour=12))]
+        return [Event(calendar="studio", title="Betsy · lettura", start=monday, end=monday.replace(hour=12))]
 
     tasks = [Task(id="g01", title="Betsy · G01", status="Not Started")]
     live = _live(fetch_tasks=lambda: tasks, fetch_events=fetch)
@@ -266,4 +266,4 @@ def test_the_state_plans_by_budget_and_this_mondays_hours_count():
     assert hours(this_week) == 4  # 6 h of Betsy minus the 2 h of Monday
     assert hours(next_week) == 6
     assert state["budget_short"] == []
-    assert all(e["title"] != "Betsy · G01" for e in state["events"])  # Monday is counted, not shown
+    assert all(e["title"] != "Betsy · lettura" for e in state["events"])  # Monday is counted, not shown

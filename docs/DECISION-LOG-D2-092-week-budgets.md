@@ -43,6 +43,15 @@ rejects the whole task. The fixed split is a first step: the split by context
 (Rud on Tuesday) and the portfolio reviews are D2-102. A task whose title names
 no project is never planned as a project, so the keywords must match my titles.
 
+**Fixed after her first look (3 Dec, 16:14)** — A block carries the first task
+of its project still due that day (G01, due 5 Dec, is not planned next week:
+G02 is); when every task of a project is late, the first one is still planned.
+A task the week's calendar already names (same code, or its title) is not
+planned again; with an estimate, only what the calendar does not cover. Less
+than an hour left of a budget gives no block. This uses one deadline, the
+task's own, only to pick which task of a project a block is for: it raises no
+"a rischio" alarm, so the soft deadlines of D2-102 are not contradicted.
+
 **Evidence** — `test_planner.py` (D2-092 section, her week of 7 Dec),
 `test_live.py::test_the_state_plans_by_budget_and_this_mondays_hours_count`;
 three deliberate breaks (calendar hours ignored, no projects, a project filling

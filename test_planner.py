@@ -264,15 +264,18 @@ def test_the_week_plan_never_uses_sunday_and_keeps_the_shift_rule():
 
 
 def test_her_week_of_7_december_gets_betsy_and_amexio():
-    """Her screenshot of 3 Dec: next week had only Dani, Salute and Meal prep
-    blocks. Her calendar of 7–12 Dec (classes, Python lessons, gym, Utrecht);
+    """Her screenshots of 3 Dec. First: next week had only Dani, Salute and
+    Meal prep blocks. Then, after the budgets: G01 (due Saturday 5) planned
+    next week instead of G02, and BE-17b planned twice although "AMEXIO a
+    lezione · BE-17b" is already on Monday morning. Her calendar of 7–12 Dec,
     planned on Thursday 3 Dec at 16:00."""
     def ev(day, h1, m1, h2, m2, title):
         d = date(2026, 12, day)
         return Event(calendar="c", title=title, start=_at(d, h1, m1), end=_at(d, h2, m2))
 
     events = [
-        ev(7, 9, 0, 12, 0, "Applied GenAI"), ev(7, 12, 30, 13, 30, "Python · Essentials 1"),
+        ev(7, 9, 0, 12, 0, "Applied GenAI"), ev(7, 10, 0, 12, 0, "AMEXIO a lezione · BE-17b · prova di integrazione"),
+        ev(7, 12, 30, 13, 30, "Python · Essentials 1"),
         ev(7, 14, 0, 15, 30, "MG · meeting"), ev(7, 15, 30, 17, 30, "Candidature"), ev(7, 20, 0, 21, 0, "Zumba"),
         ev(8, 7, 30, 9, 0, "Gambe"), ev(8, 9, 30, 11, 30, "Python · Essentials 1"), ev(8, 13, 0, 16, 0, "Applied GenAI"),
         ev(9, 7, 30, 9, 0, "Upper body"), ev(9, 9, 30, 11, 30, "Python · Essentials 1"),
@@ -284,11 +287,45 @@ def test_her_week_of_7_december_gets_betsy_and_amexio():
         ev(12, 13, 45, 14, 45, "Lavatrici + colazione"),
         Event(calendar="lavoro", title="Werken bij Arizona", start=_at(date(2026, 12, 13), 10), end=_at(date(2026, 12, 13), 20)),
     ]
+    tasks = [
+        _task("dani", title="D2-103 — Calendario: tasks"),
+        Task(id="g01", title="Betsy · G01 One agent", status="In Progress", deadline=date(2026, 12, 5)),
+        _task("comp", minutes=6 * 60, title="Misurazione competenze AI Engineer"),
+        Task(id="g02", title="Betsy · G02 MCP + RAG", status="Not Started", deadline=date(2026, 12, 12)),
+        _task("be17", title="BE-17b · AMEXIO · Integrare con la piattaforma di Robin"),
+        _task("db05", title="DB-05 · AMEXIO · Integrare la dashboard di Mike"),
+        _task("salute", title="D2-109 — Salute: Fitbit"),
+    ]
     now_gone = Event(calendar="", title="(already past)", start=_at(THURSDAY, 0), end=_at(THURSDAY, 16))
-    plan = plan_week(_her_tasks(), events + [now_gone], THURSDAY)
+    plan = plan_week(tasks, events + [now_gone], THURSDAY)
+    next_week = [b for b in plan["blocks"] if b.start.date() >= NEXT_MONDAY]
+    assert {b.task_id for b in next_week if "betsy" in b.title.casefold()} == {"g02"}  # G01 is due Saturday 5
+    assert all(b.start.date() <= date(2026, 12, 5) for b in plan["blocks"] if b.task_id == "g01")
+    assert "be17" not in {b.task_id for b in next_week}  # already on Monday morning
+    assert {b.task_id for b in next_week if "amexio" in b.title.casefold()} == {"db05"}
     assert _minutes(plan["blocks"], "betsy", NEXT_MONDAY) == 6 * 60
-    assert _minutes(plan["blocks"], "amexio", NEXT_MONDAY) == 6 * 60
+    assert _minutes(plan["blocks"], "amexio", NEXT_MONDAY) >= 3 * 60  # 6 h minus Monday's 2 h, no scraps
     assert _minutes(plan["blocks"], "competenze", NEXT_MONDAY) == 0  # 7 h of Python lessons already
-    first_dani = min(b.start for b in plan["blocks"] if b.task_id == "dani")
-    first_betsy_next_week = min(b.start for b in plan["blocks"] if b.task_id == "g01" and b.start.date() >= NEXT_MONDAY)
-    assert first_betsy_next_week < first_dani or first_dani.date() < NEXT_MONDAY
+    assert all(b.end - b.start >= timedelta(minutes=60) for b in next_week if b.task_id in ("g02", "db05"))
+
+
+def test_a_task_already_in_the_week_is_not_planned_again_and_an_estimate_keeps_the_rest():
+    lesson = _event(NEXT_MONDAY, 10, 12, title="AMEXIO a lezione · BE-17b · prova")
+    tasks = [_task("be17", title="BE-17b · AMEXIO · Robin"), _task("ax", minutes=180, title="AX-070 · AMEXIO · case")]
+    tasks_events = [lesson, _event(NEXT_MONDAY + timedelta(days=1), 10, 12, title="AX-070 · AMEXIO")]
+    plan = plan_week(tasks, tasks_events, date(2026, 12, 6), budgets=(("AMEXIO", 8),))
+    assert "be17" not in {b.task_id for b in plan["blocks"]}
+    assert _minutes([b for b in plan["blocks"] if b.task_id == "ax"], "amexio") >= 60  # 3 h minus 2 h in calendar
+
+
+def test_a_late_task_is_still_planned_when_its_project_has_nothing_else():
+    late = Task(id="g01", title="Betsy · G01", status="In Progress", deadline=date(2026, 12, 5))
+    plan = plan_week([late], [], date(2026, 12, 6))
+    assert {b.task_id for b in plan["blocks"]} == {"g01"}
+
+
+def test_less_than_an_hour_left_of_a_budget_is_no_block_and_not_short():
+    lesson = _event(NEXT_MONDAY, 10, 12, title="Betsy · lettura")
+    plan = plan_week([_task("g", title="Betsy · G02")], [lesson, _event(NEXT_MONDAY, 13, 16, title="Betsy · altro")],
+                     date(2026, 12, 6), budgets=(("Betsy", 5.5),))
+    assert plan["blocks"] == [] and plan["short"] == []

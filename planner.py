@@ -25,6 +25,7 @@ from datetime import datetime, time, timedelta
 from pydantic import BaseModel
 
 from models import AMSTERDAM
+from week_review import covers
 
 DAY_START = time(9, 30)
 END_HOUR = 20
@@ -192,6 +193,35 @@ def _take(slots, wanted, minimum):
     return None
 
 
+def _still_to_plan(tasks, week_events):
+    """[task, minutes left or None] for the tasks of a project that the week's
+    calendar does not already hold (her 3 Dec: "AMEXIO a lezione · BE-17b" on
+    Monday is BE-17b, do not plan it again). A task with an estimate keeps what
+    the calendar does not cover; one without an estimate is planned only if no
+    event of the week names it (same code, or its title)."""
+    left = []
+    for task in tasks:
+        covering = [event for event in week_events if covers(event, task)]
+        if task.duration_minutes is None:
+            if not covering:
+                left.append([task, None])
+            continue
+        done = sum(int((event.end - event.start).total_seconds() // 60) for event in covering)
+        if task.duration_minutes - done > 0:
+            left.append([task, task.duration_minutes - done])
+    return left
+
+
+def _task_for(queue, day):
+    """The first task of the queue still due on ``day`` (her 3 Dec: G01 is due
+    Saturday 5, next week is G02). When every task is past its deadline, the
+    first one: late work still has to be done."""
+    for entry in queue:
+        if entry[0].deadline is None or entry[0].deadline >= day:
+            return entry
+    return queue[0]
+
+
 def plan_week(tasks, events, today, budgets=DEFAULT_BUDGETS):
     """Plan this week (from today) and next week, Monday to Saturday.
 
@@ -199,8 +229,9 @@ def plan_week(tasks, events, today, budgets=DEFAULT_BUDGETS):
     this week included (they count toward the budgets). For each week, each
     project with open tasks gets blocks of up to PROJECT_BLOCK_MINUTES until
     its budget is met, one block per project per day per round, so the hours
-    are spread over the days. A block carries the project's first task; a task
-    with an estimate gives way to the next one once its estimate is covered.
+    are spread over the days. A block carries the project's first task still
+    due that day and not already in the week's calendar; a task with an
+    estimate gives way to the next one once its estimate is covered.
     Then the tasks of no project are placed one block each in what is left.
     Returns {"blocks", "unplaced", "short"}: ``short`` lists the budgets that
     did not fit, as {"week", "project", "minutes"}.
@@ -218,35 +249,36 @@ def plan_week(tasks, events, today, budgets=DEFAULT_BUDGETS):
     weeks = sorted({day - timedelta(days=day.weekday()) for day in days})
     for monday in weeks:
         week_days = [day for day in days if day - timedelta(days=day.weekday()) == monday]
+        week_events = [event for event in events if not event.all_day
+                       and monday <= event.start.date() < monday + timedelta(days=7)]
         need = {project: hours * 60 - minutes_in_calendar(events, project, monday) for project, hours in budgets}
-        queue = {project: [[task, task.duration_minutes] for task in by_project[project]] for project, _ in budgets}
+        queue = {project: _still_to_plan(by_project[project], week_events) for project, _ in budgets}
         placed_something = True
         while placed_something:
             placed_something = False
             for day in week_days:
                 for project, _ in budgets:
-                    if need[project] <= 0 or not queue[project]:
+                    # Less than a short block left: the budget is met (no 30-minute scraps).
+                    if need[project] < MIN_PROJECT_BLOCK_MINUTES or not queue[project]:
                         continue
-                    room = MAX_MINUTES_PER_DAY - used[day]
-                    wanted = min(PROJECT_BLOCK_MINUTES, need[project], room)
-                    minimum = min(MIN_PROJECT_BLOCK_MINUTES, wanted)
-                    if minimum < MIN_BLOCK_MINUTES:
+                    wanted = min(PROJECT_BLOCK_MINUTES, need[project], MAX_MINUTES_PER_DAY - used[day])
+                    if wanted < MIN_PROJECT_BLOCK_MINUTES:
                         continue
-                    cut = _take(slots[day], wanted, minimum)
+                    cut = _take(slots[day], wanted, MIN_PROJECT_BLOCK_MINUTES)
                     if cut is None:
                         continue
                     minutes = int((cut[1] - cut[0]).total_seconds() // 60)
-                    entry = queue[project][0]
+                    entry = _task_for(queue[project], day)
                     blocks.append(StudyBlock(task_id=entry[0].id, title=entry[0].title, start=cut[0], end=cut[1]))
                     used[day] += minutes
                     need[project] -= minutes
                     if entry[1] is not None:
                         entry[1] -= minutes
                         if entry[1] <= 0 and len(queue[project]) > 1:
-                            queue[project].pop(0)
+                            queue[project].remove(entry)
                     placed_something = True
         for project, _ in budgets:
-            if need[project] > 0 and by_project[project]:
+            if need[project] >= MIN_PROJECT_BLOCK_MINUTES and queue[project]:
                 short.append({"week": monday, "project": project, "minutes": need[project]})
 
     unplaced = []

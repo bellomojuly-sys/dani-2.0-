@@ -56,9 +56,9 @@ def _in_today(task, events):
     """D2-100: the task has a block in today's calendar (same rule as the week review)."""
     from types import SimpleNamespace
 
-    from week_review import _covers
+    from week_review import covers
 
-    return any(_covers(SimpleNamespace(title=row["title"]), SimpleNamespace(title=task["title"])) for row in events)
+    return any(covers(SimpleNamespace(title=row["title"]), SimpleNamespace(title=task["title"])) for row in events)
 
 
 def _what_matters(tasks, day, events=()):

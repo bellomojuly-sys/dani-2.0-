@@ -56,6 +56,8 @@ function colorOf(calendar, title) {
   for (const [name, color] of Object.entries(GC.PROJECTS)) {
     if (new RegExp(`\\b${name}\\b`).test(what)) return { key: name, ...color };
   }
+  // Every Dani step is named "D2-101 — …": one colour for all of Dani (her 3 Dec).
+  if (/\bd2-\d+/.test(what)) return { key: "dani", ...GC.PROJECTS.dani };
   if (what.includes("teoria")) return { key: "theory", ...GC.THEORY };
   const parts = (title || "").split(/\s+[·–-]\s+|:\s*/);
   const prefix = parts.length > 1 ? parts[0].trim() : "";

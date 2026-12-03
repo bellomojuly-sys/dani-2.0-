@@ -32,7 +32,7 @@ def codes(text):
     return set(CODE.findall(text))
 
 
-def _covers(block, task):
+def covers(block, task):
     """A block is for a task when they share a code, or (no code) the block names the task."""
     task_codes = codes(task.title)
     if task_codes:
@@ -55,7 +55,7 @@ def review_week(today, events, tasks):
                   if (today + timedelta(days=n)).weekday() != SUNDAY and today + timedelta(days=n) not in busy_days]
     unplanned = [task for task in tasks
                  if task.deadline is not None and task.deadline <= last
-                 and not any(_covers(block, task) for block in current)]
+                 and not any(covers(block, task) for block in current)]
     return {"old": old, "empty_days": empty_days, "unplanned": unplanned}
 
 
