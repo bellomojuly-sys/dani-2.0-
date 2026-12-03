@@ -39,8 +39,8 @@ because the Python lessons already make 7 h.
 days count toward the budgets, they are not shown). A task without an estimate
 keeps getting its project's blocks until I tick it. Rejecting a block still
 rejects the whole task. The fixed split is a first step: the split by context
-("review on the 14th → AMEXIO 10 h, Betsy 4 h") is D2-101, the fixed meetings
-(Rud on Tuesday) and the portfolio reviews are D2-102. A task whose title names
+("review on the 14th → AMEXIO 10 h, Betsy 4 h") is D2-115, the fixed meetings
+(Rud on Tuesday) and the portfolio reviews are D2-116. A task whose title names
 no project is never planned as a project, so the keywords must match my titles.
 
 **Fixed after her first look (3 Dec, 16:14)** — A block carries the first task
@@ -50,7 +50,7 @@ A task the week's calendar already names (same code, or its title) is not
 planned again; with an estimate, only what the calendar does not cover. Less
 than an hour left of a budget gives no block. This uses one deadline, the
 task's own, only to pick which task of a project a block is for: it raises no
-"a rischio" alarm, so the soft deadlines of D2-102 are not contradicted.
+"a rischio" alarm, so the soft deadlines of D2-116 are not contradicted.
 
 **Changed after her second look (3 Dec, evening)** — The spreading was my
 choice, not hers: Betsy went on Wednesday and Friday and Wednesday ended at
@@ -59,6 +59,15 @@ projects taking turns inside a day. And a lesson of her university calendar is
 not busy time: she works during it (reviews and feedback sessions aside). A
 university event longer than 6 hours (the Utrecht day, 09:00–20:15) is a day
 out and stays busy.
+
+**Her planner rules (3 Dec, evening)** — She shared the rules of the Claude
+project she plans with. Two of them correct the hour before: during a lesson only
+University tasks (Notion Area "University": AMEXIO, Betsy; never MG or Heemia),
+and the last hour of the lesson stays free for reviews and feedback; Saturday is
+used only when Monday to Friday are full ("se riusciamo a tenerlo libero meglio,
+se c'è da lavorare si lavora"), and never by the tasks outside the budgets. Her
+rule "rotazione alla pari" gave way to her own answer: Competenze stays
+guaranteed.
 
 **Evidence** — `test_planner.py` (D2-092 section, her week of 7 Dec),
 `test_live.py::test_the_state_plans_by_budget_and_this_mondays_hours_count`;

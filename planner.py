@@ -132,8 +132,9 @@ def plan_study_blocks(tasks, events, days):
 # course); Betsy and AMEXIO get 6 each, and they are the ones lowered when the
 # week is short. The order is the order of allocation: the first project gets
 # the first pick of the free time. Hours already in the calendar for a project
-# (a Python lesson, an accepted Betsy block) count toward its budget; a lesson
-# of her university calendar is time she can work in. Tasks of
+# (a Python lesson, an accepted Betsy block) count toward its budget. During a
+# lesson only University tasks, with one hour left free; Saturday only when
+# the week needs it. Tasks of
 # no project (Dani, Salute, Meal prep…) are "a tempo perso": they only get the
 # time left after the budgets.
 DEFAULT_BUDGETS = (("Competenze", 7), ("AMEXIO", 6), ("Betsy", 6))
@@ -149,13 +150,17 @@ MIN_PROJECT_BLOCK_MINUTES = 60
 SATURDAY = 5
 LESSON_CALENDAR_WORDS = ("univ", "fontys")
 LESSON_MAX_MINUTES = 6 * 60
+LESSON_FREE_MINUTES = 60
+LESSON_AREAS = ("university",)  # the Notion Area of the tasks allowed during a lesson
 
 
 def is_lesson(event):
-    """A lesson in her university calendar: time she can work in (her 3 Dec:
-    "le lezioni sono blocchi che a tutti gli effetti posso usare per
-    lavorare"). A university event longer than LESSON_MAX_MINUTES is a day out
-    (Utrecht, 09:00–20:15), not a lesson, and stays busy."""
+    """A lesson in her university calendar. Her planner rules (3 Dec): during
+    a lesson she works only on University tasks (AMEXIO, Betsy; never MG or
+    Heemia) and keeps at least LESSON_FREE_MINUTES free for reviews and
+    feedback (3 h of lesson → at most 2 h of task). A university event longer
+    than LESSON_MAX_MINUTES is a day out (Utrecht, 09:00–20:15), not a lesson,
+    and stays busy."""
     name = event.calendar.casefold()
     long = event.end - event.start > timedelta(minutes=LESSON_MAX_MINUTES)
     return any(word in name for word in LESSON_CALENDAR_WORDS) and not event.all_day and not long
@@ -188,6 +193,37 @@ def minutes_in_calendar(events, project, week_monday):
         and week_monday <= event.start.date() < week_end
         and project_of(event.title) == project
     )
+
+
+def lesson_slots(day, events):
+    """The parts of the day's lessons she may work in: each lesson without its
+    last LESSON_FREE_MINUTES, inside the day's free time (free_slots without
+    the lessons), so a lesson never opens time the day rules close."""
+    others = [event for event in events if not is_lesson(event)]
+    usable = [(event.start, event.end - timedelta(minutes=LESSON_FREE_MINUTES))
+              for event in events if is_lesson(event)]
+    parts = []
+    for free_start, free_end in free_slots(day, others):
+        for start, end in usable:
+            start, end = max(start, free_start), min(end, free_end)
+            if end - start >= timedelta(minutes=MIN_BLOCK_MINUTES):
+                parts.append((start, end))
+    return sorted(parts)
+
+
+def _in_lesson_allowed(task):
+    return (task.area or "").casefold() in LESSON_AREAS
+
+
+def _take_earliest(slot_lists, wanted, minimum):
+    """Like _take, over several slot lists: the earliest slot of any list."""
+    best = None
+    for slots in slot_lists:
+        for start, end in slots:
+            if end - start >= timedelta(minutes=minimum) and (best is None or start < best[1]):
+                best = (slots, start)
+                break
+    return _take(best[0], wanted, minimum) if best else None
 
 
 def _take(slots, wanted, minimum):
@@ -242,17 +278,20 @@ def plan_week(tasks, events, today, budgets=DEFAULT_BUDGETS):
     this week included (they count toward the budgets). For each week, each
     project with open tasks gets blocks of up to PROJECT_BLOCK_MINUTES (at
     least MIN_PROJECT_BLOCK_MINUTES) until its budget is met. The days are
-    filled in order, one before the next, the projects taking turns inside a
-    day; lessons (is_lesson) count as free time. A block carries the project's first task still
+    filled in order, one before the next (Saturday last, so it is used only
+    when Monday to Friday are full), the projects taking turns inside a day;
+    a University task may also go into a lesson (lesson_slots). A block carries the project's first task still
     due that day and not already in the week's calendar; a task with an
     estimate gives way to the next one once its estimate is covered.
-    Then the tasks of no project are placed one block each in what is left.
+    Then the tasks of no project are placed one block each in what is left,
+    never on Saturday and never in a lesson.
     Returns {"blocks", "unplaced", "short"}: ``short`` lists the budgets that
     did not fit, as {"week", "project", "minutes"}.
     """
     days = planning_days(today)
-    busy = [event for event in events if not is_lesson(event)]
-    slots = {day: free_slots(day, [e for e in busy if e.start.date() == day]) for day in days}
+    of_day = {day: [e for e in events if e.start.date() == day] for day in days}
+    slots = {day: free_slots(day, of_day[day]) for day in days}  # lessons are busy here
+    in_lessons = {day: lesson_slots(day, of_day[day]) for day in days}
     used = {day: 0 for day in days}
     blocks, short = [], []
     by_project = {project: [] for project, _ in budgets}
@@ -282,11 +321,12 @@ def plan_week(tasks, events, today, budgets=DEFAULT_BUDGETS):
                     wanted = min(PROJECT_BLOCK_MINUTES, need[project], MAX_MINUTES_PER_DAY - used[day])
                     if wanted < MIN_PROJECT_BLOCK_MINUTES:
                         continue
-                    cut = _take(slots[day], wanted, MIN_PROJECT_BLOCK_MINUTES)
+                    entry = _task_for(queue[project], day)
+                    lists = [slots[day], in_lessons[day]] if _in_lesson_allowed(entry[0]) else [slots[day]]
+                    cut = _take_earliest(lists, wanted, MIN_PROJECT_BLOCK_MINUTES)
                     if cut is None:
                         continue
                     minutes = int((cut[1] - cut[0]).total_seconds() // 60)
-                    entry = _task_for(queue[project], day)
                     blocks.append(StudyBlock(task_id=entry[0].id, title=entry[0].title, start=cut[0], end=cut[1]))
                     used[day] += minutes
                     need[project] -= minutes
@@ -302,7 +342,9 @@ def plan_week(tasks, events, today, budgets=DEFAULT_BUDGETS):
     unplaced = []
     for task in others:
         minutes = task.duration_minutes or DEFAULT_TASK_MINUTES
-        for day in days:
+        # "A tempo perso" never takes her Saturday (her rules: Saturday free
+        # if possible; only the project budgets may need it).
+        for day in (day for day in days if day.weekday() != SATURDAY):
             if used[day] + minutes > MAX_MINUTES_PER_DAY:
                 continue
             cut = _take(slots[day], minutes, minutes)

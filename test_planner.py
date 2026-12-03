@@ -221,17 +221,41 @@ def test_a_day_is_filled_before_the_next_one_is_used():
     assert all(b.start.date() != friday for b in plan["blocks"])
 
 
-def test_a_lesson_is_time_to_work_in_but_a_day_out_is_not():
-    """Her 3 Dec: "le lezioni sono blocchi che posso usare per lavorare".
-    Utrecht (09:00–20:15, same calendar) is a day out."""
+def test_in_a_lesson_only_university_tasks_and_one_hour_stays_free():
+    """Her planner rules (3 Dec): during a lesson only University tasks
+    (AMEXIO, Betsy), never the others, and at least one hour left free."""
     lesson = Event(calendar="Università", title="Applied GenAI", start=_at(NEXT_MONDAY, 9, 30), end=_at(NEXT_MONDAY, 12))
-    utrecht = Event(calendar="Università", title="utrecht", start=_at(NEXT_MONDAY + timedelta(days=1), 9),
-                    end=_at(NEXT_MONDAY + timedelta(days=1), 20, 15))
-    plan = plan_week([_task("g02", title="Betsy · G02")], [lesson, utrecht], date(2026, 12, 6), budgets=(("Betsy", 2),))
-    assert [(b.start.hour, b.start.minute) for b in plan["blocks"]] == [(9, 30)]  # on the lesson
-    plan = plan_week([_task("g02", title="Betsy · G02")], [utrecht], date(2026, 12, 7) + timedelta(days=1),
-                     budgets=(("Betsy", 2),))
-    assert all(b.start.date() != date(2026, 12, 8) for b in plan["blocks"])
+    betsy = Task(id="g02", title="Betsy · G02", status="Not Started", area="University")
+    plan = plan_week([betsy], [lesson], date(2026, 12, 6), budgets=(("Betsy", 2),))
+    first = plan["blocks"][0]
+    assert (first.start.hour, first.start.minute, first.end.hour, first.end.minute) == (9, 30, 11, 0)  # 12:00 minus 1 h
+    python = Task(id="py", title="Python · Essentials 2", status="Not Started", area="Carriera / ICT")
+    plan = plan_week([python], [lesson], date(2026, 12, 6), budgets=(("Competenze", 1),))
+    assert [(b.start.hour, b.start.minute) for b in plan["blocks"]] == [(12, 0)]  # never during the lesson
+    dani = Task(id="d", title="D2-103 — Calendario", status="Not Started", area="University")
+    plan = plan_week([dani], [lesson], date(2026, 12, 6), budgets=())
+    assert [(b.start.hour, b.start.minute) for b in plan["blocks"]] == [(12, 0)]  # "a tempo perso": not in lessons
+
+
+def test_a_day_out_in_the_university_calendar_stays_busy():
+    utrecht = Event(calendar="Università", title="utrecht", start=_at(NEXT_MONDAY, 9), end=_at(NEXT_MONDAY, 20, 15))
+    betsy = Task(id="g02", title="Betsy · G02", status="Not Started", area="University")
+    plan = plan_week([betsy], [utrecht], date(2026, 12, 6), budgets=(("Betsy", 2),))
+    assert all(b.start.date() != NEXT_MONDAY for b in plan["blocks"])
+
+
+def test_saturday_only_when_monday_to_friday_are_full():
+    saturday = date(2026, 12, 12)
+    plan = plan_week(_her_tasks(), [], date(2026, 12, 6))  # an empty week: 19 h fit before Saturday
+    assert all(b.start.date() != saturday for b in plan["blocks"])
+    full = [_event(NEXT_MONDAY + timedelta(days=n), 9, 20) for n in range(5)]
+    plan = plan_week(_her_tasks(), full, date(2026, 12, 6))
+    on_saturday = [b for b in plan["blocks"] if b.start.date() == saturday]
+    assert on_saturday and all(b.task_id not in ("dani", "salute") for b in on_saturday)
+    small = plan_week(_her_tasks(), full, date(2026, 12, 6), budgets=(("Betsy", 2),))
+    # Saturday has room after 2 h of Betsy, but the tasks outside the budgets never go there.
+    assert {"dani", "salute"} <= {t.id for t in small["unplaced"]}
+    assert all("betsy" in b.title.casefold() for b in small["blocks"])
 
 
 def test_tasks_of_no_project_only_get_the_time_left_after_the_budgets():
