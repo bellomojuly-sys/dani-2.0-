@@ -24,8 +24,8 @@ has an estimate, so AMEXIO could never get more than an hour per task.
 Monday to Saturday. Budgets in allocation order: Competenze 7 h (at least: the
 Python course), AMEXIO 6 h, Betsy 6 h. When the week is short, Betsy and AMEXIO
 are the ones that get less. A project is recognised by words in the title
-(`competenze`/`python`, `amexio`, `betsy`). Blocks are up to 2 h, one per project
-per day per round, so the hours are spread over the week. The tasks of no project
+(`competenze`/`python`, `amexio`, `betsy`). Blocks are up to 2 h (spread over the days at first; filled day by day since
+her second look, below). The tasks of no project
 (Dani, Salute, Meal prep…) are "a tempo perso": one block each, only in the time
 left. What does not fit is reported, never squeezed in.
 
@@ -51,6 +51,14 @@ planned again; with an estimate, only what the calendar does not cover. Less
 than an hour left of a budget gives no block. This uses one deadline, the
 task's own, only to pick which task of a project a block is for: it raises no
 "a rischio" alarm, so the soft deadlines of D2-102 are not contradicted.
+
+**Changed after her second look (3 Dec, evening)** — The spreading was my
+choice, not hers: Betsy went on Wednesday and Friday and Wednesday ended at
+16:45, "insensato". Now the days are filled in order, one before the next, the
+projects taking turns inside a day. And a lesson of her university calendar is
+not busy time: she works during it (reviews and feedback sessions aside). A
+university event longer than 6 hours (the Utrecht day, 09:00–20:15) is a day
+out and stays busy.
 
 **Evidence** — `test_planner.py` (D2-092 section, her week of 7 Dec),
 `test_live.py::test_the_state_plans_by_budget_and_this_mondays_hours_count`;

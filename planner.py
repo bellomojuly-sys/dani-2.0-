@@ -132,7 +132,8 @@ def plan_study_blocks(tasks, events, days):
 # course); Betsy and AMEXIO get 6 each, and they are the ones lowered when the
 # week is short. The order is the order of allocation: the first project gets
 # the first pick of the free time. Hours already in the calendar for a project
-# (a Python lesson, an accepted Betsy block) count toward its budget. Tasks of
+# (a Python lesson, an accepted Betsy block) count toward its budget; a lesson
+# of her university calendar is time she can work in. Tasks of
 # no project (Dani, Salute, Meal prep…) are "a tempo perso": they only get the
 # time left after the budgets.
 DEFAULT_BUDGETS = (("Competenze", 7), ("AMEXIO", 6), ("Betsy", 6))
@@ -146,6 +147,18 @@ PROJECT_WORDS = {
 PROJECT_BLOCK_MINUTES = 120
 MIN_PROJECT_BLOCK_MINUTES = 60
 SATURDAY = 5
+LESSON_CALENDAR_WORDS = ("univ", "fontys")
+LESSON_MAX_MINUTES = 6 * 60
+
+
+def is_lesson(event):
+    """A lesson in her university calendar: time she can work in (her 3 Dec:
+    "le lezioni sono blocchi che a tutti gli effetti posso usare per
+    lavorare"). A university event longer than LESSON_MAX_MINUTES is a day out
+    (Utrecht, 09:00–20:15), not a lesson, and stays busy."""
+    name = event.calendar.casefold()
+    long = event.end - event.start > timedelta(minutes=LESSON_MAX_MINUTES)
+    return any(word in name for word in LESSON_CALENDAR_WORDS) and not event.all_day and not long
 
 
 def project_of(title):
@@ -227,9 +240,10 @@ def plan_week(tasks, events, today, budgets=DEFAULT_BUDGETS):
 
     ``tasks`` come in priority order; ``events`` cover both weeks, past days of
     this week included (they count toward the budgets). For each week, each
-    project with open tasks gets blocks of up to PROJECT_BLOCK_MINUTES until
-    its budget is met, one block per project per day per round, so the hours
-    are spread over the days. A block carries the project's first task still
+    project with open tasks gets blocks of up to PROJECT_BLOCK_MINUTES (at
+    least MIN_PROJECT_BLOCK_MINUTES) until its budget is met. The days are
+    filled in order, one before the next, the projects taking turns inside a
+    day; lessons (is_lesson) count as free time. A block carries the project's first task still
     due that day and not already in the week's calendar; a task with an
     estimate gives way to the next one once its estimate is covered.
     Then the tasks of no project are placed one block each in what is left.
@@ -237,7 +251,8 @@ def plan_week(tasks, events, today, budgets=DEFAULT_BUDGETS):
     did not fit, as {"week", "project", "minutes"}.
     """
     days = planning_days(today)
-    slots = {day: free_slots(day, [e for e in events if e.start.date() == day]) for day in days}
+    busy = [event for event in events if not is_lesson(event)]
+    slots = {day: free_slots(day, [e for e in busy if e.start.date() == day]) for day in days}
     used = {day: 0 for day in days}
     blocks, short = [], []
     by_project = {project: [] for project, _ in budgets}
@@ -253,10 +268,13 @@ def plan_week(tasks, events, today, budgets=DEFAULT_BUDGETS):
                        and monday <= event.start.date() < monday + timedelta(days=7)]
         need = {project: hours * 60 - minutes_in_calendar(events, project, monday) for project, hours in budgets}
         queue = {project: _still_to_plan(by_project[project], week_events) for project, _ in budgets}
-        placed_something = True
-        while placed_something:
-            placed_something = False
-            for day in week_days:
+        # Day by day: a day is filled before the next one is used (her 3 Dec:
+        # "finire mercoledì alle 16:45 e Betsy venerdì è insensato"). Inside a
+        # day the projects take turns, one block each per round.
+        for day in week_days:
+            placed_something = True
+            while placed_something:
+                placed_something = False
                 for project, _ in budgets:
                     # Less than a short block left: the budget is met (no 30-minute scraps).
                     if need[project] < MIN_PROJECT_BLOCK_MINUTES or not queue[project]:

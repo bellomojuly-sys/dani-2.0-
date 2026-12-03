@@ -208,10 +208,30 @@ def test_an_empty_week_gets_every_budget_in_full_before_the_other_tasks():
     assert all(b.end - b.start <= timedelta(minutes=PROJECT_BLOCK_MINUTES) for b in plan["blocks"])
 
 
-def test_the_hours_of_a_project_are_spread_over_the_days():
-    plan = plan_week(_her_tasks(), [], date(2026, 12, 6))
-    amexio_days = [b.start.date() for b in plan["blocks"] if "amexio" in b.title.casefold()]
-    assert len(amexio_days) == len(set(amexio_days)) == 3  # 6 h = three 2 h blocks, three days
+def test_a_day_is_filled_before_the_next_one_is_used():
+    """Her 3 Dec: Betsy on Wednesday and Friday, Wednesday ending at 16:45 —
+    "insensato". Wednesday afternoon is free until 20:00, so both Betsy
+    blocks go there and Friday stays free."""
+    wednesday, friday = date(2026, 12, 9), date(2026, 12, 11)
+    full = [_event(NEXT_MONDAY, 9, 20), _event(NEXT_MONDAY + timedelta(days=1), 9, 20),
+            _event(wednesday, 9, 13), _event(date(2026, 12, 10), 9, 20)]
+    plan = plan_week([_task("g02", title="Betsy · G02")], full, date(2026, 12, 6), budgets=(("Betsy", 4),))
+    assert [(b.start.date(), b.start.hour, b.end.hour) for b in plan["blocks"]] == [
+        (wednesday, 13, 15), (wednesday, 15, 17)]
+    assert all(b.start.date() != friday for b in plan["blocks"])
+
+
+def test_a_lesson_is_time_to_work_in_but_a_day_out_is_not():
+    """Her 3 Dec: "le lezioni sono blocchi che posso usare per lavorare".
+    Utrecht (09:00–20:15, same calendar) is a day out."""
+    lesson = Event(calendar="Università", title="Applied GenAI", start=_at(NEXT_MONDAY, 9, 30), end=_at(NEXT_MONDAY, 12))
+    utrecht = Event(calendar="Università", title="utrecht", start=_at(NEXT_MONDAY + timedelta(days=1), 9),
+                    end=_at(NEXT_MONDAY + timedelta(days=1), 20, 15))
+    plan = plan_week([_task("g02", title="Betsy · G02")], [lesson, utrecht], date(2026, 12, 6), budgets=(("Betsy", 2),))
+    assert [(b.start.hour, b.start.minute) for b in plan["blocks"]] == [(9, 30)]  # on the lesson
+    plan = plan_week([_task("g02", title="Betsy · G02")], [utrecht], date(2026, 12, 7) + timedelta(days=1),
+                     budgets=(("Betsy", 2),))
+    assert all(b.start.date() != date(2026, 12, 8) for b in plan["blocks"])
 
 
 def test_tasks_of_no_project_only_get_the_time_left_after_the_budgets():
