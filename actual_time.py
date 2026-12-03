@@ -71,3 +71,29 @@ def say_minutes(minutes):
     if not hours:
         return f"{rest} min"
     return f"{hours} h" + (f" {rest:02d}" if rest else "")
+
+
+# --- D2-122: the estimates learn ------------------------------------------------
+
+MIN_SAMPLES = 2  # one task is an accident; two start to say something
+RATIO_BOUNDS = (0.5, 3.0)  # a ratio outside this is more likely a typo than a habit
+
+
+def ratios(samples, project_of):
+    """Real / estimated per project, from her Done tasks with both times.
+
+    ``samples`` are {"title", "estimated", "actual"} (minutes);
+    ``project_of(title)`` names the project (planner.project_of). A project
+    with fewer than MIN_SAMPLES samples gets no ratio (its estimates stay as
+    she wrote them); a ratio is kept inside RATIO_BOUNDS.
+    """
+    totals = {}
+    for sample in samples:
+        project = project_of(sample["title"])
+        if project is None or not sample.get("estimated") or not sample.get("actual"):
+            continue
+        estimated, actual, count = totals.get(project, (0, 0, 0))
+        totals[project] = (estimated + sample["estimated"], actual + sample["actual"], count + 1)
+    low, high = RATIO_BOUNDS
+    return {project: round(min(high, max(low, actual / estimated)), 2)
+            for project, (estimated, actual, count) in totals.items() if count >= MIN_SAMPLES}

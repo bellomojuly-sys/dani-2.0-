@@ -271,7 +271,7 @@ def _take(slots, wanted, minimum):
     return None
 
 
-def _still_to_plan(tasks, week_events):
+def _still_to_plan(tasks, week_events, ratio=1.0):
     """[task, minutes left or None] for the tasks of a project that the week's
     calendar does not already hold (her 3 Dec: "AMEXIO a lezione · BE-17b" on
     Monday is BE-17b, do not plan it again). A task with an estimate keeps what
@@ -285,8 +285,9 @@ def _still_to_plan(tasks, week_events):
                 left.append([task, None])
             continue
         done = sum(int((event.end - event.start).total_seconds() // 60) for event in covering)
-        if task.duration_minutes - done > 0:
-            left.append([task, task.duration_minutes - done])
+        estimate = round(task.duration_minutes * ratio)
+        if estimate - done > 0:
+            left.append([task, estimate - done])
     return left
 
 
@@ -300,7 +301,7 @@ def _task_for(queue, day):
     return queue[0]
 
 
-def plan_week(tasks, events, today, budgets=DEFAULT_BUDGETS, keep_working=True, anchors=None):
+def plan_week(tasks, events, today, budgets=DEFAULT_BUDGETS, keep_working=True, anchors=None, ratios=None):
     """Plan this week (from today) and next week, Monday to Saturday.
 
     ``tasks`` come in priority order; ``events`` cover both weeks, past days of
@@ -345,7 +346,8 @@ def plan_week(tasks, events, today, budgets=DEFAULT_BUDGETS, keep_working=True, 
         week_events = [event for event in events if not event.all_day
                        and monday <= event.start.date() < monday + timedelta(days=7)]
         need = {project: hours * 60 - minutes_in_calendar(events, project, monday) for project, hours in budgets}
-        queue = {project: _still_to_plan(by_project[project], week_events) for project, _ in budgets}
+        queue = {project: _still_to_plan(by_project[project], week_events, (ratios or {}).get(project, 1.0))
+                 for project, _ in budgets}
         def fill(fill_days, need):
             # Day by day: a day is filled before the next one is used (her 3 Dec:
             # "finire mercoledì alle 16:45 e Betsy venerdì è insensato"). Inside a

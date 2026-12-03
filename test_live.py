@@ -273,3 +273,27 @@ def test_the_state_plans_by_budget_and_this_mondays_hours_count():
     assert hours(this_week) == 1  # 3 h estimated, 2 done on Monday: 1 h left this week
     assert state["budget_short"] == []  # Betsy's 6 h are not short: there is no more Betsy work
     assert all(e["title"] != "Betsy · G01" for e in state["events"])  # Monday is counted, not shown
+
+
+def test_the_real_times_of_done_tasks_reach_the_planner_and_a_failure_keeps_them():
+    from models import Task
+
+    answers = iter([[{"title": "AMEXIO · x", "estimated": 60, "actual": 120},
+                     {"title": "AMEXIO · y", "estimated": 60, "actual": 120}], RuntimeError("502")])
+
+    def times():
+        answer = next(answers)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    tasks = [Task(id="a", title="AMEXIO · a", status="Not Started", duration_minutes=60)]
+    live = Live(lambda: tasks, lambda start, end: [], lambda *a: {"ok": False, "reason": "x", "priority": None},
+                clock=lambda: NOW, fetch_done_times=times)
+    live.refresh()
+    assert live.state(UserSettings())["estimate_ratios"] == {"AMEXIO": 2.0}
+    live.refresh()  # the second read fails: the ratios stay
+    state = live.state(UserSettings())
+    assert state["estimate_ratios"] == {"AMEXIO": 2.0}
+    first_week = [b for b in state["blocks"] if b["start"] < "2026-11-16"]
+    assert sum((datetime.fromisoformat(b["end"]) - datetime.fromisoformat(b["start"])).seconds for b in first_week) == 2 * 3600

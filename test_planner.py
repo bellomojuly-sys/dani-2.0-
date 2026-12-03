@@ -444,3 +444,16 @@ def test_no_block_over_rud_and_betsy_goes_first_on_the_days_before():
     full = plan_week(tasks, [], date(2026, 12, 6), anchors=(RUD,))
     tuesday_rud = (_at(date(2026, 12, 8), 13, 30), _at(date(2026, 12, 8), 14, 15))
     assert not [b for b in full["blocks"] if b.start < tuesday_rud[1] and b.end > tuesday_rud[0]]
+
+
+# --- D2-122: the estimates learn from her real times ----------------------------------
+
+
+def test_an_estimate_is_multiplied_by_its_project_ratio():
+    tasks = [_task("a", minutes=120, title="AMEXIO · a"), _task("b", minutes=120, title="AMEXIO · b")]
+    plan = plan_week(tasks, [], date(2026, 12, 6), budgets=(("AMEXIO", 4),), keep_working=False,
+                     ratios={"AMEXIO": 2.0})
+    assert [b.task_id for b in plan["blocks"]] == ["a", "a"]  # a really takes 4 h: b waits
+    same = plan_week(tasks, [], date(2026, 12, 6), budgets=(("AMEXIO", 4),), keep_working=False,
+                     ratios={"Betsy": 2.0})
+    assert [b.task_id for b in same["blocks"]] == ["a", "b"]  # another project's ratio changes nothing

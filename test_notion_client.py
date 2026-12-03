@@ -541,3 +541,22 @@ def test_set_actual_time_refuses_a_bad_duration_and_an_unconfirmed_save():
         set_actual_time("tok", "p", "2 ore", http=lambda *a: {})
     with pytest.raises(RuntimeError, match="did not confirm Actual Time = 90"):
         set_actual_time("tok", "p", 90, http=lambda *a: {"properties": {"Actual Time": {"number": None}}})
+
+
+def test_query_done_times_reads_both_times_and_skips_incomplete_rows():
+    from notion_client import query_done_times
+
+    def page(title, estimated, actual):
+        return {"properties": {"Task Name": {"title": [{"plain_text": title}]},
+                               "Estimated Time": {"number": estimated}, "Actual Time": {"number": actual}}}
+
+    seen = {}
+
+    def http(url, headers, body):
+        seen.update(body=body)
+        return {"results": [page("Betsy · G00", 120, 240), page("", 60, 60), page("AMEXIO · x", None, 30)]}
+
+    assert query_done_times("tok", "db", http=http) == [{"title": "Betsy · G00", "estimated": 120, "actual": 240}]
+    filters = seen["body"]["filter"]["and"]
+    assert {"property": "Status", "select": {"equals": "Done"}} in filters
+    assert {"property": "Actual Time", "number": {"is_not_empty": True}} in filters

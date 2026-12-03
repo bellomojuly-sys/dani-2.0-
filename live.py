@@ -21,7 +21,8 @@ from datetime import datetime, time, timedelta
 from cycle import estimate_phase
 from dashboard import order_tasks, week_from
 from models import Event
-from planner import plan_week
+from actual_time import ratios as estimate_ratios
+from planner import plan_week, project_of
 
 RECENT_DAYS = 7  # the tasks she closed in the last week are in the chat (D2-084)
 LATER_DAYS = 7  # the week after the shown one, read only for the chat (D2-076)
@@ -48,14 +49,17 @@ def _time_already_gone(now):
 
 
 class Live:
-    def __init__(self, fetch_tasks, fetch_events, prioritize, clock, fetch_recent_done=None):
+    def __init__(self, fetch_tasks, fetch_events, prioritize, clock, fetch_recent_done=None, fetch_done_times=None):
         """fetch_tasks() -> [Task]; fetch_events(start, end) -> [Event];
         fetch_recent_done(since) -> [{"title", "area", "done"}] or None (D2-084);
+        fetch_done_times() -> [{"title", "estimated", "actual"}] or None (D2-122);
         prioritize(tasks, today, context) -> outcome dict (see agent.final_outcome);
         clock() -> the current Amsterdam datetime."""
         self.fetch_tasks = fetch_tasks
         self.fetch_recent_done = fetch_recent_done
         self.recent_done = []  # D2-084: what she closed in the last RECENT_DAYS days
+        self.fetch_done_times = fetch_done_times
+        self.done_times = []  # D2-122: Done tasks with estimated and real time
         self.fetch_events = fetch_events
         self.prioritize = prioritize
         self.clock = clock
@@ -93,10 +97,18 @@ class Live:
                 recent = self.fetch_recent_done(self.clock().date() - timedelta(days=RECENT_DAYS))
             except Exception:  # context only: keep the last good list, the open tasks still count
                 recent = None
+        times = None
+        if self.fetch_done_times is not None:
+            try:
+                times = self.fetch_done_times()
+            except Exception:  # the estimates keep the last good ratios
+                times = None
         with self.lock:
             self.tasks = tasks
             if recent is not None:
                 self.recent_done = recent
+            if times is not None:
+                self.done_times = times
             self._record("notion")
         return True
 
@@ -193,6 +205,7 @@ class Live:
             tasks, all_events, sources = list(self.tasks), list(self.events), dict(self.sources)
             later = list(self.later_events)
             earlier = list(self.earlier_events)
+            done_times = list(self.done_times)
             recent_done = list(self.recent_done)
             fresh = self.priority_signature == self._signature(settings.context)
             outcome = self.outcome if fresh else NOT_ASKED
@@ -208,7 +221,9 @@ class Live:
         # The week by project budgets, Monday to Saturday of this week and the
         # next (D2-092); the past days of this week count toward the budgets.
         week = [event for event in earlier + events + later if event.key not in hidden]
-        plan = plan_week(plannable, week + _time_already_gone(now), today)
+        # D2-122: how much longer (or shorter) her tasks of each project really take.
+        ratios = estimate_ratios(done_times, project_of)
+        plan = plan_week(plannable, week + _time_already_gone(now), today, ratios=ratios)
         reasons = {row["id"]: row["reason"] for row in outcome["priority"]} if outcome["ok"] else {}
 
         def event_row(event):
@@ -237,6 +252,7 @@ class Live:
             "recent_done": recent_done,
             "blocks": [block.model_dump(mode="json") for block in plan["blocks"]],
             "unplaced": [task.id for task in plan["unplaced"]],
+            "estimate_ratios": ratios,
             "budget_short": [{**row, "week": row["week"].isoformat()} for row in plan["short"]],
             "rejected_blocks": sorted(rejected),
             "tasks": [

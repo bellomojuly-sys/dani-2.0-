@@ -157,6 +157,27 @@ def query_recent_done(token, database_id, since, http=post_json):
     return done
 
 
+def query_done_times(token, database_id, http=post_json):
+    """D2-122: her Done tasks that have both an estimate and a real time, as
+    {"title", "estimated", "actual"} in minutes. Context for the estimates: a
+    bad row is skipped, never fatal."""
+    body = {"filter": {"and": [
+        {"property": "Status", "select": {"equals": "Done"}},
+        {"property": "Estimated Time", "number": {"is_not_empty": True}},
+        {"property": "Actual Time", "number": {"is_not_empty": True}},
+    ]}, "page_size": 100}
+    answer = http(f"{API}/databases/{database_id}/query", _headers(token), body)
+    samples = []
+    for page in answer.get("results", []):
+        props = page.get("properties", {})
+        title = _plain_text((props.get("Task Name") or {}).get("title") or [])
+        estimated = (props.get("Estimated Time") or {}).get("number")
+        actual = (props.get("Actual Time") or {}).get("number")
+        if title and estimated and actual:
+            samples.append({"title": title, "estimated": estimated, "actual": actual})
+    return samples
+
+
 def create_task(token, database_id, title, area=None, deadline=None, duration_minutes=None, http=post_json):
     """Create one task page in the Tasks database and return it as a typed Task.
 
