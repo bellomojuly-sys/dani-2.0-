@@ -345,9 +345,15 @@ def _task_for(queue, day):
     """The first task of the queue still due on ``day`` (her 3 Dec: G01 is due
     Saturday 5, next week is G02). When every task is past its deadline, the
     first one: late work still has to be done. A task whose Notion "Earliest
-    Start" is after ``day`` cannot be started yet (D2-123): None when no
-    task of the project can."""
-    startable = [entry for entry in queue if entry[0].earliest_start is None or entry[0].earliest_start <= day]
+    Start" is after ``day`` cannot be started yet (D2-123), and neither can
+    the tasks after it ("si anticipa, mai si salta un passo"; D2-125: Betsy
+    moved to tomorrow does not let the next Betsy task start today): None
+    when no task of the project can."""
+    startable = []
+    for entry in queue:
+        if entry[0].earliest_start is not None and entry[0].earliest_start > day:
+            break
+        startable.append(entry)
     for entry in startable:
         if entry[0].deadline is None or entry[0].deadline >= day:
             return entry
@@ -476,7 +482,9 @@ def plan_week(tasks, events, today, budgets=DEFAULT_BUDGETS, keep_working=True, 
         minutes = task.duration_minutes or DEFAULT_TASK_MINUTES
         # "A tempo perso" never takes her Saturday (her rules: Saturday free
         # if possible; only the project budgets may need it).
-        for day in (day for day in days if day.weekday() != SATURDAY):
+        # Not before its Earliest Start or the day she moved it to (D2-123, D2-125).
+        for day in (day for day in days if day.weekday() != SATURDAY
+                    and (task.earliest_start is None or day >= task.earliest_start)):
             if used[day] + minutes > MAX_MINUTES_PER_DAY:
                 continue
             cut = _take(slots[day], minutes, minutes)

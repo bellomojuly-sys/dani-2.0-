@@ -2,7 +2,7 @@
 
 import json
 import pathlib
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -1538,3 +1538,27 @@ def test_on_telegram_a_time_button_saves_and_another_message_drops_the_question(
     assert saved == [] and tg.sent[-1][0] == "Ciao."
     _post(http, {"callback_query": {"id": "q", "data": f"t:{first['id']}:60", "message": {"chat": {"id": 42}}}})
     assert saved == [(first["id"], 60)] and tg.answers[-1].startswith("Segnato: 1 h")
+
+
+# --- D2-125: "riprogrammala a domani" ------------------------------------------------
+
+def test_postpone_removes_the_future_blocks_and_saves_the_day_after_her_yes(tmp_path):
+    from test_chat import ScriptedChat
+    from store import read_settings
+
+    study = Task(id="t-study", title="Studio AI · BE-02", status="In Progress", duration_minutes=120)
+    chat = ScriptedChat([("Va bene.", [("postpone_task", json.dumps({"tasks": ["t1"], "from_day": "2026-11-12"}))])])
+    rig = CalendarRig(tmp_path, chat=chat, tasks=[study])
+    rig.calendar.append(Event(calendar="studio", title="Studio AI · BE-02", uid="b", api_id="blk-9",
+                              calendar_id="c-s", start=at(10, 15), end=at(10, 17)))
+    rig.live.refresh("calendar")
+    answer = rig.http.post("/api/chat", json={"message": "oggi non chiudo Studio AI, riprogrammalo a giovedì",
+                                              "history": []}).json()
+    assert answer["proposal"]["kind"] == "postpone" and "da gio 12/11" in answer["reply"]
+    assert any(t["function"]["name"] == "postpone_task" for t in chat.requests[0]["tools"])
+    assert rig.deleted == [] and read_settings(rig.path).postponed == {}  # nothing before her yes
+    done = rig.http.post("/api/confirm", json={"id": answer["proposal"]["id"]}).json()
+    assert rig.deleted == ["blk-9"] and "tolti 1 blocchi" in done["message"]
+    assert read_settings(rig.path).postponed == {"t-study": date(2026, 11, 12)}
+    blocks = rig.http.get("/api/state").json()["blocks"]
+    assert all(b["start"][:10] >= "2026-11-12" for b in blocks if b["task_id"] == "t-study")

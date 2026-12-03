@@ -14,6 +14,7 @@ separate provider (OpenAI) with its own key, so it is optional.
 import json
 
 from persona import PERSONA
+from postpone import POSTPONE_RULE
 
 MODEL = "deepseek-flash"
 MAX_HISTORY = 12  # older turns are dropped so the prompt stays small
@@ -190,7 +191,7 @@ def _call_id(call, number):
 
 def chat_turn(client, context, state, history, message, move_schema=None, task_schema=None,
               model=MODEL, read_tools=None, max_rounds=MAX_ROUNDS, plan_schema=None, mood_schema=None,
-              delete_schema=None, done_schema=None):
+              delete_schema=None, done_schema=None, postpone_schema=None):
     """One turn in which the model may read (D2-056), then answer or propose.
 
     ``read_tools`` is {name: (schema, function)} (see reader.build_read_tools).
@@ -208,8 +209,8 @@ def chat_turn(client, context, state, history, message, move_schema=None, task_s
     one schema or read tool must be given.
     """
     read_tools = read_tools or {}
-    tools = [schema for schema in (move_schema, task_schema, plan_schema, mood_schema, delete_schema, done_schema)
-             if schema is not None]
+    tools = [schema for schema in (move_schema, task_schema, plan_schema, mood_schema, delete_schema, done_schema,
+                                   postpone_schema) if schema is not None]
     tools += [schema for schema, _ in read_tools.values()]
     if not tools:
         raise ValueError("chat_turn needs at least one tool schema")
@@ -219,10 +220,15 @@ def chat_turn(client, context, state, history, message, move_schema=None, task_s
         can_plan=plan_schema is not None, can_delete=delete_schema is not None,
         can_done=done_schema is not None,
     )
+    if postpone_schema is not None:  # D2-125
+        system = messages[0]["content"]
+        marker = "Never say a change is done."
+        messages[0]["content"] = (system.replace(marker, POSTPONE_RULE + " " + marker, 1) if marker in system
+                                  else system + "\n" + POSTPONE_RULE)
     if read_tools:
         messages[0]["content"] = messages[0]["content"].replace("Use only the data below.", READ_RULE, 1)
     wanted = {"propose_move": "move", "propose_task": "task", "propose_plan": "plan", "record_mood": "mood",
-              "propose_delete": "delete", "mark_done": "done"}
+              "propose_delete": "delete", "mark_done": "done", "postpone_task": "postpone"}
     reads = []
     for _ in range(max_rounds):
         response = client.chat.completions.create(model=model, messages=messages, tools=tools)
@@ -241,13 +247,13 @@ def chat_turn(client, context, state, history, message, move_schema=None, task_s
             # D2-086: the model may do two things at once ("sono stanca, ho chiuso G00" =
             # record_mood + mark_done); every action of the answer comes back, none is lost.
             return {"text": text, "move": None, "task": None, "plan": None, "mood": None, "delete": None,
-                    "done": None, **actions, "reads": reads}
+                    "done": None, "postpone": None, **actions, "reads": reads}
         asked = [(call, arguments) for call, arguments in parsed if call.function.name in read_tools]
         if not asked:
             if not text:
                 raise ValueError("the model returned an empty answer")
             return {"text": text, "move": None, "task": None, "plan": None, "mood": None, "delete": None,
-                    "done": None, "reads": reads}
+                    "done": None, "postpone": None, "reads": reads}
         ids = [_call_id(call, len(reads) + n) for n, (call, _) in enumerate(asked)]
         messages.append({
             "role": "assistant",

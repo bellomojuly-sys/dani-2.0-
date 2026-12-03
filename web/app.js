@@ -824,7 +824,7 @@ async function send(text) {
     if (answer.reads && answer.reads.length) addMessage("note", "Ho letto: " + answer.reads.map(describeRead).join(" · "));
     addMessage("assistant", answer.reply);
     sayAloud(answer.reply);
-    if (answer.proposal) ({ task: addTaskProposal, park: addTaskProposal, delete: addDeleteProposal }[answer.proposal.kind] || addProposal)(answer.proposal);
+    if (answer.proposal) ({ task: addTaskProposal, park: addTaskProposal, postpone: addTaskProposal, delete: addDeleteProposal }[answer.proposal.kind] || addProposal)(answer.proposal);
     if (answer.plan) addPlanProposal(answer.plan);  // a whole plan, one yes (D2-071)
     if (answer.undo) addUndo(answer.undo);  // tasks already marked Done, one tap to put them back (D2-079)
     if (answer.ask_time) askTime(answer.ask_time);  // D2-121: how long they really took
@@ -892,6 +892,8 @@ function addTaskProposal(proposal) {
   const card = h("div", { class: "msg proposal" },
     h("b", {}, proposal.title),
     h("div", {}, proposal.kind === "park" ? "in Parcheggio idee · non va in calendario"
+      : proposal.kind === "postpone" ? `ripianificato da ${dateIt(proposal.from_day)}`
+        + (proposal.remove.length ? ` · tolgo ${proposal.remove.length} blocchi già in calendario` : "")
       : `nuovo task in Notion${details.length ? " · " + details.join(" · ") : ""}`),
     proposal.warnings.map((warning) => h("div", { class: "warn" }, `⚠ ${warning}`)), buttons);
   const close = (text) => { buttons.replaceChildren(h("span", { class: "meta" }, text)); };
@@ -900,7 +902,7 @@ function addTaskProposal(proposal) {
       close("Scrivo su Notion…");
       try {
         const done = await api("/api/confirm", { method: "POST", json: { id: proposal.id } });
-        close(proposal.kind === "park" ? "Fatto: parcheggiata, riletta da Notion."
+        close(done.message ? done.message : proposal.kind === "park" ? "Fatto: parcheggiata, riletta da Notion."
           : done.read_back ? "Fatto: creato, riletto da Notion." : "Scritto, ma la rilettura non lo trova ancora.");
         history.push({ role: "user", content: "Confermo." }, { role: "assistant", content: proposal.kind === "park" ? "Idea parcheggiata." : "Task creato." });
         poll();

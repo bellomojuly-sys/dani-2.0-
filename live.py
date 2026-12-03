@@ -23,6 +23,7 @@ from dashboard import order_tasks, week_from
 from models import Event, Step
 from actual_time import ratios as estimate_ratios
 import planner
+from postpone import postponed_tasks
 from planner import plan_week, project_of
 
 RECENT_DAYS = 7  # the tasks she closed in the last week are in the chat (D2-084)
@@ -249,6 +250,8 @@ class Live:
         # planner stops proposing a block for it (D2-052).
         rejected = set(settings.rejected_blocks)
         plannable = [task for task in ordered if task.id not in rejected]
+        # D2-125: "riprogrammala a domani" — not planned before the day she chose.
+        plannable = postponed_tasks(plannable, settings.postponed, today)
         # The week by project budgets, Monday to Saturday of this week and the
         # next (D2-092); the past days of this week count toward the budgets.
         week = [event for event in earlier + events + later + horizon if event.key not in hidden]

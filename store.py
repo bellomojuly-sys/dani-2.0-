@@ -18,7 +18,7 @@ ValueError instead of being half-used.
 
 import json
 import os
-from datetime import datetime
+from datetime import date, datetime
 from typing import Optional
 
 from pydantic import BaseModel, Field, ValidationError
@@ -47,6 +47,8 @@ class UserSettings(BaseModel):
     # Task ids whose planner block she rejected: the planner stops proposing
     # a block for them until she restores them (or the task is done).
     rejected_blocks: list[str] = []
+    # D2-125: task id -> the first day it may be planned again ("riprogrammala a domani").
+    postponed: dict[str, date] = {}
 
 
 def read_settings(path=SETTINGS_FILE):

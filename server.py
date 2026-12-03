@@ -36,6 +36,7 @@ from delete_events import PROPOSE_DELETE_SCHEMA, DeleteProposal, build_delete_pr
 from plan_message import OldBlock, PlanProposal, describe_plan, describe_removal, plan_reasoning, verdict
 from week_review import describe_review, review_week
 from mail_client import by_priority, mail_priority
+from postpone import POSTPONE_SCHEMA, PostponeProposal, build_postpone, describe_postpone, say_day
 from done_tasks import MARK_DONE_SCHEMA, DoneRecord, DoneTask, build_done, describe_done, task_refs
 from propose import (
     PROPOSE_MOVE_SCHEMA,
@@ -593,6 +594,7 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
                     mood_schema=RECORD_MOOD_SCHEMA if mood_log is not None else None,
                     delete_schema=PROPOSE_DELETE_SCHEMA if delete_event is not None else None,
                     done_schema=MARK_DONE_SCHEMA if set_status is not None else None,
+                    postpone_schema=POSTPONE_SCHEMA if create_block is not None else None,
                 )
         except ValueError as problem:
             raise HTTPException(status_code=502, detail=str(problem))
@@ -619,6 +621,22 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
             return {"reply": text, "mood": saved.model_dump(), "reads": turn["reads"]}
         if turn.get("done") is not None:
             return mark_tasks_done(turn, state)
+        if turn.get("postpone") is not None:
+            # D2-125: checked in code and shown; nothing is removed or moved here.
+            refs = {ref: live.find_task(row["id"]) for ref, row in task_refs(state["tasks"][:MAX_TASKS]).items()}
+            refs = {ref: task for ref, task in refs.items() if task is not None}
+            hidden = {entry.key for entry in current.hidden_events}
+            horizon = [e for e in live.events + live.later_events + live.horizon_events if e.key not in hidden]
+            try:
+                proposal = build_postpone(turn["postpone"], refs, horizon, live.clock(), uuid.uuid4().hex[:8])
+            except ValueError as problem:
+                return {"reply": f"Non posso spostarlo: {problem}.", "reads": turn["reads"]}
+            if proposal.remove and delete_event is None:
+                return {"reply": "Non posso togliere i suoi blocchi: il calendario non è collegato in scrittura.",
+                        "reads": turn["reads"]}
+            proposals[proposal.id] = proposal
+            text = (turn["text"] + "\n\n" if turn["text"] else "") + describe_postpone(proposal)
+            return {"reply": text, "proposal": proposal.model_dump(mode="json"), "reads": turn["reads"]}
         if turn.get("plan") is not None:
             # A plan: read the whole period, check every block, show them. Nothing is written here.
             try:
@@ -890,6 +908,27 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
         proposal = proposals.get(body.id)
         if proposal is None:
             raise HTTPException(status_code=404, detail="proposta non trovata (già confermata o rifiutata)")
+        if isinstance(proposal, PostponeProposal):
+            # Her yes (D2-125): the task's future study blocks go, then its "not before" day is saved.
+            removed = 0
+            while proposal.remove:
+                event = find_event_anywhere(proposal.remove[0].key)
+                if event is not None:
+                    try:
+                        delete_event(event)
+                    except (RuntimeError, ValueError) as failure:
+                        live.refresh("calendar")
+                        raise HTTPException(status_code=502, detail=f"tolti {removed} blocchi, poi: {failure}")
+                proposal.remove.pop(0)
+                removed += 1
+            current = settings()
+            postponed = {**current.postponed, **{task.id: proposal.from_day for task in proposal.tasks}}
+            write_settings(current.model_copy(update={"postponed": postponed}), settings_path)
+            del proposals[body.id]  # confirming twice changes nothing more
+            live.refresh("calendar")
+            return {"ok": True, "title": proposal.title, "read_back": True,
+                    "message": f"Fatto: «{proposal.title}» ripianificato da {say_day(proposal.from_day)}"
+                               + (f", tolti {removed} blocchi." if removed else ".")}
         if isinstance(proposal, ParkProposal):
             try:
                 park_idea(proposal.title)
