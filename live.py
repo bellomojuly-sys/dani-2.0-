@@ -21,7 +21,7 @@ from datetime import datetime, time, timedelta
 from cycle import estimate_phase
 from dashboard import order_tasks, week_from
 from models import Event
-from planner import plan_study_blocks
+from planner import plan_week
 
 RECENT_DAYS = 7  # the tasks she closed in the last week are in the chat (D2-084)
 LATER_DAYS = 7  # the week after the shown one, read only for the chat (D2-076)
@@ -62,6 +62,7 @@ class Live:
         self.tasks = []
         self.events = []
         self.later_events = []  # the week after the shown one (D2-076)
+        self.earlier_events = []  # this week before today, for the budgets (D2-092)
         self.outcome = NOT_ASKED
         self.priority_signature = None
         self.sources = {
@@ -106,16 +107,21 @@ class Live:
         ``later_events`` keeps the week after, only so the chat can plan
         toward deadlines just past the shown week.
         """
-        days = week_from(self.clock().date())
+        today = self.clock().date()
+        days = week_from(today)
         week_end = days[-1] + timedelta(days=1)
+        monday = today - timedelta(days=today.weekday())
         try:
-            events = self.fetch_events(days[0], week_end + timedelta(days=LATER_DAYS))
+            # From this Monday: the past days only count toward the week's
+            # project budgets (D2-092), they are not shown.
+            events = self.fetch_events(monday, week_end + timedelta(days=LATER_DAYS))
         except Exception as failure:
             with self.lock:
                 self._record("calendar", failure)
             return False
         with self.lock:
-            self.events = [event for event in events if event.start.date() < week_end]
+            self.earlier_events = [event for event in events if event.start.date() < today]
+            self.events = [event for event in events if today <= event.start.date() < week_end]
             self.later_events = [event for event in events if event.start.date() >= week_end]
             self._record("calendar")
         return True
@@ -186,6 +192,7 @@ class Live:
         with self.lock:
             tasks, all_events, sources = list(self.tasks), list(self.events), dict(self.sources)
             later = list(self.later_events)
+            earlier = list(self.earlier_events)
             recent_done = list(self.recent_done)
             fresh = self.priority_signature == self._signature(settings.context)
             outcome = self.outcome if fresh else NOT_ASKED
@@ -198,7 +205,10 @@ class Live:
         # planner stops proposing a block for it (D2-052).
         rejected = set(settings.rejected_blocks)
         plannable = [task for task in ordered if task.id not in rejected]
-        plan = plan_study_blocks(plannable, events + _time_already_gone(now), days)
+        # The week by project budgets, Monday to Saturday of this week and the
+        # next (D2-092); the past days of this week count toward the budgets.
+        week = [event for event in earlier + events + later if event.key not in hidden]
+        plan = plan_week(plannable, week + _time_already_gone(now), today)
         reasons = {row["id"]: row["reason"] for row in outcome["priority"]} if outcome["ok"] else {}
 
         def event_row(event):
@@ -227,6 +237,7 @@ class Live:
             "recent_done": recent_done,
             "blocks": [block.model_dump(mode="json") for block in plan["blocks"]],
             "unplaced": [task.id for task in plan["unplaced"]],
+            "budget_short": [{**row, "week": row["week"].isoformat()} for row in plan["short"]],
             "rejected_blocks": sorted(rejected),
             "tasks": [
                 {**task.model_dump(mode="json"), "reason": reasons.get(task.id)} for task in ordered

@@ -139,3 +139,156 @@ def test_same_input_gives_the_same_plan():
     first = plan_study_blocks(tasks, events, [MONDAY])
     second = plan_study_blocks(tasks, events, [MONDAY])
     assert first == second
+
+
+# --- D2-092: the week by project budgets ----------------------------------------------
+
+from datetime import timedelta
+
+from planner import (
+    DEFAULT_BUDGETS,
+    PROJECT_BLOCK_MINUTES,
+    minutes_in_calendar,
+    plan_week,
+    planning_days,
+    project_of,
+)
+
+THURSDAY = date(2026, 12, 3)
+NEXT_MONDAY = date(2026, 12, 7)
+
+
+def _minutes(blocks, word, monday=None):
+    return sum(
+        int((b.end - b.start).total_seconds() // 60)
+        for b in blocks
+        if word in b.title.casefold() and (monday is None or monday <= b.start.date() < monday + timedelta(days=7))
+    )
+
+
+def _her_tasks():
+    """Her dashboard order of 3 Dec: the Dani and Salute tasks come in between."""
+    return [
+        _task("dani", title="D2-103 — Calendario: tasks"),
+        _task("g01", title="Betsy · G01 One agent"),
+        _task("comp", minutes=6 * 60, title="Misurazione competenze AI Engineer"),
+        _task("g02", title="Betsy · G02 MCP + RAG"),
+        _task("be17", title="BE-17b · AMEXIO · Integrare con la piattaforma di Robin"),
+        _task("salute", title="D2-109 — Salute: Fitbit"),
+    ]
+
+
+def test_project_of_reads_the_title_and_ignores_case():
+    assert project_of("Betsy · G01 One agent") == "Betsy"
+    assert project_of("DB-05 · amexio · dashboard") == "AMEXIO"
+    assert project_of("Python · Essentials 1") == "Competenze"
+    assert project_of("D2-109 — Salute") is None
+
+
+def test_planning_days_are_monday_to_saturday_of_this_week_from_today_and_of_next_week():
+    assert planning_days(THURSDAY) == [date(2026, 12, d) for d in (3, 4, 5, 7, 8, 9, 10, 11, 12)]
+    assert planning_days(date(2026, 12, 6)) == [date(2026, 12, d) for d in (7, 8, 9, 10, 11, 12)]  # Sunday
+
+
+def test_calendar_hours_of_a_project_count_and_other_weeks_do_not():
+    lesson = _event(NEXT_MONDAY, 10, 12, title="Python · Essentials 1")
+    week_after = _event(NEXT_MONDAY + timedelta(days=7), 10, 12, title="Python · Essentials 1")
+    all_day = _event(NEXT_MONDAY, 0, 1, title="Python day", all_day=True)
+    assert minutes_in_calendar([lesson, week_after, all_day], "Competenze", NEXT_MONDAY) == 120
+    assert minutes_in_calendar([lesson], "Betsy", NEXT_MONDAY) == 0
+
+
+def test_an_empty_week_gets_every_budget_in_full_before_the_other_tasks():
+    plan = plan_week(_her_tasks(), [], date(2026, 12, 6))
+    budgets = dict(DEFAULT_BUDGETS)
+    assert _minutes(plan["blocks"], "betsy") == budgets["Betsy"] * 60
+    assert _minutes(plan["blocks"], "amexio") == budgets["AMEXIO"] * 60
+    assert _minutes(plan["blocks"], "competenze") == budgets["Competenze"] * 60
+    assert plan["short"] == [] and plan["unplaced"] == []
+    assert all(b.end - b.start <= timedelta(minutes=PROJECT_BLOCK_MINUTES) for b in plan["blocks"])
+
+
+def test_the_hours_of_a_project_are_spread_over_the_days():
+    plan = plan_week(_her_tasks(), [], date(2026, 12, 6))
+    amexio_days = [b.start.date() for b in plan["blocks"] if "amexio" in b.title.casefold()]
+    assert len(amexio_days) == len(set(amexio_days)) == 3  # 6 h = three 2 h blocks, three days
+
+
+def test_tasks_of_no_project_only_get_the_time_left_after_the_budgets():
+    # Tuesday to Saturday full; Monday has 10 h free but the 7 h daily cap,
+    # exactly the three budgets below. The Dani task is first in the order,
+    # but it gets nothing.
+    days = [date(2026, 12, d) for d in range(7, 13)]
+    events = [_event(day, 9, 20) for day in days[1:]] + [_event(days[0], 9, 10)]
+    plan = plan_week(_her_tasks(), events, date(2026, 12, 6),
+                     budgets=(("Competenze", 3), ("AMEXIO", 2), ("Betsy", 2)))
+    assert _minutes(plan["blocks"], "competenze") == 3 * 60
+    assert not [b for b in plan["blocks"] if b.task_id in ("dani", "salute")]
+    assert [t.id for t in plan["unplaced"]] == ["dani", "salute"]
+
+
+def test_a_week_too_full_reports_what_is_short_and_competenze_goes_first():
+    days = [date(2026, 12, d) for d in range(7, 13)]
+    events = [_event(day, 9, 18) for day in days]  # 18:00–20:00 free: 2 h a day, 12 h in all
+    plan = plan_week(_her_tasks(), events, date(2026, 12, 6))
+    assert _minutes(plan["blocks"], "competenze") == 7 * 60
+    short = {row["project"]: row["minutes"] for row in plan["short"]}
+    # 12 h free: 7 to Competenze, the 5 left to AMEXIO (it comes before Betsy).
+    assert short == {"AMEXIO": 60, "Betsy": 6 * 60}
+
+
+def test_hours_already_in_the_calendar_lower_the_budget():
+    lessons = [_event(NEXT_MONDAY + timedelta(days=n), 10, 12, title="Python · Essentials 1") for n in range(3)]
+    lessons.append(_event(NEXT_MONDAY + timedelta(days=4), 10, 11, title="Python · Essentials 1"))  # 7 h
+    plan = plan_week(_her_tasks(), lessons, date(2026, 12, 6))
+    assert _minutes(plan["blocks"], "competenze") == 0
+
+
+def test_a_project_without_open_tasks_gets_no_block_and_is_not_short():
+    plan = plan_week([_task("g01", title="Betsy · G01")], [], date(2026, 12, 6))
+    assert {b.title for b in plan["blocks"]} == {"Betsy · G01"}
+    assert plan["short"] == []
+
+
+def test_a_task_with_an_estimate_gives_way_to_the_next_of_its_project():
+    tasks = [_task("a", minutes=120, title="AMEXIO · a"), _task("b", title="AMEXIO · b")]
+    plan = plan_week(tasks, [], date(2026, 12, 6), budgets=(("AMEXIO", 6),))
+    assert [b.task_id for b in plan["blocks"]] == ["a", "b", "b"]
+
+
+def test_the_week_plan_never_uses_sunday_and_keeps_the_shift_rule():
+    shift = _event(NEXT_MONDAY, 17, 22, calendar="lavoro")
+    plan = plan_week(_her_tasks(), [shift], date(2026, 12, 6))
+    assert all(b.start.weekday() != 6 for b in plan["blocks"])
+    assert all(b.end.hour <= SHIFT_END_HOUR for b in plan["blocks"] if b.start.date() == NEXT_MONDAY)
+
+
+def test_her_week_of_7_december_gets_betsy_and_amexio():
+    """Her screenshot of 3 Dec: next week had only Dani, Salute and Meal prep
+    blocks. Her calendar of 7–12 Dec (classes, Python lessons, gym, Utrecht);
+    planned on Thursday 3 Dec at 16:00."""
+    def ev(day, h1, m1, h2, m2, title):
+        d = date(2026, 12, day)
+        return Event(calendar="c", title=title, start=_at(d, h1, m1), end=_at(d, h2, m2))
+
+    events = [
+        ev(7, 9, 0, 12, 0, "Applied GenAI"), ev(7, 12, 30, 13, 30, "Python · Essentials 1"),
+        ev(7, 14, 0, 15, 30, "MG · meeting"), ev(7, 15, 30, 17, 30, "Candidature"), ev(7, 20, 0, 21, 0, "Zumba"),
+        ev(8, 7, 30, 9, 0, "Gambe"), ev(8, 9, 30, 11, 30, "Python · Essentials 1"), ev(8, 13, 0, 16, 0, "Applied GenAI"),
+        ev(9, 7, 30, 9, 0, "Upper body"), ev(9, 9, 30, 11, 30, "Python · Essentials 1"),
+        ev(9, 11, 45, 12, 45, "Python · Essentials 1"), ev(9, 19, 30, 20, 30, "Step in palestra"),
+        ev(10, 9, 0, 20, 15, "utrecht"),
+        ev(11, 7, 30, 9, 0, "Gambe"), ev(11, 9, 30, 10, 30, "Python · Essentials 1"),
+        ev(11, 13, 0, 16, 0, "Applied GenAI"), ev(11, 19, 0, 20, 0, "zumba"),
+        ev(12, 7, 30, 9, 0, "Upper body"), ev(12, 11, 15, 12, 15, "budget"), ev(12, 12, 30, 13, 30, "Belgio"),
+        ev(12, 13, 45, 14, 45, "Lavatrici + colazione"),
+        Event(calendar="lavoro", title="Werken bij Arizona", start=_at(date(2026, 12, 13), 10), end=_at(date(2026, 12, 13), 20)),
+    ]
+    now_gone = Event(calendar="", title="(already past)", start=_at(THURSDAY, 0), end=_at(THURSDAY, 16))
+    plan = plan_week(_her_tasks(), events + [now_gone], THURSDAY)
+    assert _minutes(plan["blocks"], "betsy", NEXT_MONDAY) == 6 * 60
+    assert _minutes(plan["blocks"], "amexio", NEXT_MONDAY) == 6 * 60
+    assert _minutes(plan["blocks"], "competenze", NEXT_MONDAY) == 0  # 7 h of Python lessons already
+    first_dani = min(b.start for b in plan["blocks"] if b.task_id == "dani")
+    first_betsy_next_week = min(b.start for b in plan["blocks"] if b.task_id == "g01" and b.start.date() >= NEXT_MONDAY)
+    assert first_betsy_next_week < first_dani or first_dani.date() < NEXT_MONDAY

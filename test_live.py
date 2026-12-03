@@ -209,11 +209,13 @@ def test_one_calendar_read_covers_two_weeks_and_only_the_shown_week_is_events():
         def at(day):
             return datetime(2026, 11, day, 10, tzinfo=AMSTERDAM)
         return [Event(calendar="studio", title=f"giorno {day}", start=at(day), end=at(day).replace(hour=11))
-                for day in (10, 16, 17, 23)]
+                for day in (9, 10, 16, 17, 23)]
 
     live = _live(fetch_events=fetch)
     live.refresh("calendar")
-    assert asked == [(date(2026, 11, 10), date(2026, 11, 24))]  # one call, 14 days
+    # One call, from this Monday (D2-092: the past days count toward the budgets) to 14 days ahead.
+    assert asked == [(date(2026, 11, 9), date(2026, 11, 24))]
+    assert [e.title for e in live.earlier_events] == ["giorno 9"]  # counted, never shown
     state = live.state(hide_event(UserSettings(), live.later_events[1], NOW))
     assert [e["title"] for e in state["events"]] == ["giorno 10", "giorno 16"]
     assert [e["title"] for e in state["later_events"]] == ["giorno 17"]  # a hidden event stays hidden
@@ -240,3 +242,28 @@ def test_recent_done_is_read_with_the_tasks_and_a_failure_keeps_the_last_list():
     state = live.state(UserSettings())
     assert state["recent_done"] == [{"title": "G00", "area": "University", "done": "2026-11-09"}]
     assert state["sources"]["notion"]["ok"] is True  # the open tasks still came
+
+
+# --- D2-092: the week by project budgets in the dashboard -----------------------------
+
+
+def test_the_state_plans_by_budget_and_this_mondays_hours_count():
+    from models import Event, Task
+
+    def fetch(start, end):
+        # Monday 9 Nov (before "today", Tuesday 10): 2 h of Betsy already done.
+        monday = datetime(2026, 11, 9, 10, tzinfo=AMSTERDAM)
+        return [Event(calendar="studio", title="Betsy · G01", start=monday, end=monday.replace(hour=12))]
+
+    tasks = [Task(id="g01", title="Betsy · G01", status="Not Started")]
+    live = _live(fetch_tasks=lambda: tasks, fetch_events=fetch)
+    live.refresh()
+    state = live.state(UserSettings())
+    this_week = [b for b in state["blocks"] if b["start"] < "2026-11-16"]
+    next_week = [b for b in state["blocks"] if b["start"] >= "2026-11-16"]
+    hours = lambda blocks: sum(
+        (datetime.fromisoformat(b["end"]) - datetime.fromisoformat(b["start"])).total_seconds() / 3600 for b in blocks)
+    assert hours(this_week) == 4  # 6 h of Betsy minus the 2 h of Monday
+    assert hours(next_week) == 6
+    assert state["budget_short"] == []
+    assert all(e["title"] != "Betsy · G01" for e in state["events"])  # Monday is counted, not shown

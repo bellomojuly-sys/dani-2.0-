@@ -122,3 +122,145 @@ def plan_study_blocks(tasks, events, days):
         if not placed:
             unplaced.append(task)
     return {"blocks": blocks, "unplaced": unplaced}
+
+
+# --- the week by project budgets (D2-092) -------------------------------------
+#
+# Her answer of 3 Dec: a week is Monday to Saturday, and her big projects get
+# hours, not one block each. Competenze needs at least 7 hours (the Python
+# course); Betsy and AMEXIO get 6 each, and they are the ones lowered when the
+# week is short. The order is the order of allocation: the first project gets
+# the first pick of the free time. Hours already in the calendar for a project
+# (a Python lesson, an accepted Betsy block) count toward its budget. Tasks of
+# no project (Dani, Salute, Meal prep…) are "a tempo perso": they only get the
+# time left after the budgets.
+DEFAULT_BUDGETS = (("Competenze", 7), ("AMEXIO", 6), ("Betsy", 6))
+# A task or an event belongs to a project when its title contains one of these
+# words (case does not matter). The first matching project wins.
+PROJECT_WORDS = {
+    "Competenze": ("competenze", "python"),
+    "AMEXIO": ("amexio",),
+    "Betsy": ("betsy",),
+}
+PROJECT_BLOCK_MINUTES = 120
+MIN_PROJECT_BLOCK_MINUTES = 60
+SATURDAY = 5
+
+
+def project_of(title):
+    """The project a task or event title belongs to, or None."""
+    text = title.casefold()
+    for project, words in PROJECT_WORDS.items():
+        if any(word in text for word in words):
+            return project
+    return None
+
+
+def planning_days(today):
+    """Monday to Saturday of this week from today on, then of next week."""
+    monday = today - timedelta(days=today.weekday())
+    this_week = [monday + timedelta(days=n) for n in range(SATURDAY + 1)]
+    next_week = [day + timedelta(days=7) for day in this_week]
+    return [day for day in this_week if day >= today] + next_week
+
+
+def minutes_in_calendar(events, project, week_monday):
+    """Minutes of timed events of ``project`` in the week starting ``week_monday``."""
+    week_end = week_monday + timedelta(days=7)
+    return sum(
+        int((event.end - event.start).total_seconds() // 60)
+        for event in events
+        if not event.all_day
+        and week_monday <= event.start.date() < week_end
+        and project_of(event.title) == project
+    )
+
+
+def _take(slots, wanted, minimum):
+    """Cut the first slot of a day that holds at least ``minimum`` minutes:
+    as much of ``wanted`` as fits. Returns (start, end) or None."""
+    for index, (start, end) in enumerate(slots):
+        length = int((end - start).total_seconds() // 60)
+        if length < minimum:
+            continue
+        block_end = start + timedelta(minutes=min(wanted, length))
+        if end - block_end >= timedelta(minutes=MIN_BLOCK_MINUTES):
+            slots[index] = (block_end, end)
+        else:
+            del slots[index]
+        return start, block_end
+    return None
+
+
+def plan_week(tasks, events, today, budgets=DEFAULT_BUDGETS):
+    """Plan this week (from today) and next week, Monday to Saturday.
+
+    ``tasks`` come in priority order; ``events`` cover both weeks, past days of
+    this week included (they count toward the budgets). For each week, each
+    project with open tasks gets blocks of up to PROJECT_BLOCK_MINUTES until
+    its budget is met, one block per project per day per round, so the hours
+    are spread over the days. A block carries the project's first task; a task
+    with an estimate gives way to the next one once its estimate is covered.
+    Then the tasks of no project are placed one block each in what is left.
+    Returns {"blocks", "unplaced", "short"}: ``short`` lists the budgets that
+    did not fit, as {"week", "project", "minutes"}.
+    """
+    days = planning_days(today)
+    slots = {day: free_slots(day, [e for e in events if e.start.date() == day]) for day in days}
+    used = {day: 0 for day in days}
+    blocks, short = [], []
+    by_project = {project: [] for project, _ in budgets}
+    others = []
+    for task in tasks:
+        project = project_of(task.title)
+        (by_project[project] if project in by_project else others).append(task)
+
+    weeks = sorted({day - timedelta(days=day.weekday()) for day in days})
+    for monday in weeks:
+        week_days = [day for day in days if day - timedelta(days=day.weekday()) == monday]
+        need = {project: hours * 60 - minutes_in_calendar(events, project, monday) for project, hours in budgets}
+        queue = {project: [[task, task.duration_minutes] for task in by_project[project]] for project, _ in budgets}
+        placed_something = True
+        while placed_something:
+            placed_something = False
+            for day in week_days:
+                for project, _ in budgets:
+                    if need[project] <= 0 or not queue[project]:
+                        continue
+                    room = MAX_MINUTES_PER_DAY - used[day]
+                    wanted = min(PROJECT_BLOCK_MINUTES, need[project], room)
+                    minimum = min(MIN_PROJECT_BLOCK_MINUTES, wanted)
+                    if minimum < MIN_BLOCK_MINUTES:
+                        continue
+                    cut = _take(slots[day], wanted, minimum)
+                    if cut is None:
+                        continue
+                    minutes = int((cut[1] - cut[0]).total_seconds() // 60)
+                    entry = queue[project][0]
+                    blocks.append(StudyBlock(task_id=entry[0].id, title=entry[0].title, start=cut[0], end=cut[1]))
+                    used[day] += minutes
+                    need[project] -= minutes
+                    if entry[1] is not None:
+                        entry[1] -= minutes
+                        if entry[1] <= 0 and len(queue[project]) > 1:
+                            queue[project].pop(0)
+                    placed_something = True
+        for project, _ in budgets:
+            if need[project] > 0 and by_project[project]:
+                short.append({"week": monday, "project": project, "minutes": need[project]})
+
+    unplaced = []
+    for task in others:
+        minutes = task.duration_minutes or DEFAULT_TASK_MINUTES
+        for day in days:
+            if used[day] + minutes > MAX_MINUTES_PER_DAY:
+                continue
+            cut = _take(slots[day], minutes, minutes)
+            if cut is not None:
+                blocks.append(StudyBlock(task_id=task.id, title=task.title, start=cut[0], end=cut[1]))
+                used[day] += minutes
+                break
+        else:
+            unplaced.append(task)
+    blocks.sort(key=lambda block: block.start)
+    return {"blocks": blocks, "unplaced": unplaced, "short": short}

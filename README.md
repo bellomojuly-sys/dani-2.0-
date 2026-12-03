@@ -52,6 +52,7 @@ A terminal program where one LLM chooses between three Python tools and returns 
 | 2026-11-10 | Dani may write in my real calendars, only as: the model proposes (`propose_move`), code checks (fixed calendars refused, overlaps flagged), I confirm, one occurrence is changed without notifications and read back | "Move this session" is the core use and my sessions are in my real calendars; the model itself has no tool that writes |
 | 2026-11-30 | Keep DeepSeek (`deepseek-flash`); fix what the code did to its answer instead of moving to Claude | On my real data the model already reasoned like a planner; the code cut its reasoning to 300 characters, showed raw Markdown and hid 7 of my tasks. Full text: `docs/DECISION-LOG-D2-077-deepseek.md` |
 | 2026-11-30 | When I say I finished something, Dani marks those tasks Done in Notion at once and shows "Annulla" (my choice b); every other write still waits for my Conferma | One field, my own tasks, read back, fully reversible: a wrong guess costs one tap. Full text: `docs/DECISION-LOG-D2-079-mark-done.md` |
+| 2026-12-03 | The week is planned by hours per project (Competenze at least 7 h, AMEXIO 6 h, Betsy 6 h), Monday to Saturday, by deterministic code; the other tasks get only the time left | One 60-minute block per task in the first free hole gave my priorities one hour each and filled next week with Dani tasks. Hours per project are how I think about my week; the split by context comes next (D2-101). Full text: `docs/DECISION-LOG-D2-092-week-budgets.md` |
 | 2026-11-30 | Dani may search and read everything I share with its Notion integration, not only an allow-list | The sharing in Notion is the boundary I already control; read-only; an id is accepted only if search returned it. Full text: `docs/DECISION-LOG-D2-085-whole-notion.md` |
 
 ## How to run
@@ -170,6 +171,7 @@ Full roadmap with every microphase: [`docs/ROADMAP.md`](docs/ROADMAP.md). Study 
 | D2-089 | The morning message at 06:30 from Dani's own minute clock, once a day, never after a restart; GitHub schedule removed (it ran 9-12 h late) | 🟡 1 Dec — built, real check tomorrow at 06:30 |
 | D2-090 | Reminders as a checklist: Fatto / Non fatto, saved with the time she tapped; no more Posticipa | 🟡 1 Dec — built |
 | D2-091 | The week plan comes with the evening check-in only on Sunday | 🟡 1 Dec — built |
+| D2-092 | The week by project budgets: Monday to Saturday, Competenze 7 h, AMEXIO 6 h, Betsy 6 h (hours already in the calendar count), the other tasks only in the time left | 🟡 3 Dec — built |
 | D2-098 | Competence map: each measured area shows its sub-topic scores as bars | ✅ 2 Dec |
 | D2-072 | Calendar page like Google Calendar: day / 3 days / week / month, any week, drag to move (preview → yes), event card | Built 🟡 26 Nov |
 | D2-054 | Whisper live; phone audio sent as `.m4a` | Done 23 Nov |

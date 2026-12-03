@@ -1,0 +1,49 @@
+# [DL] How does the planner turn my priorities into a week?
+Date: 2026-12-03 · Microphase: D2-092 · Study objective: — (personal project, no study objective)
+
+**Context** — On 3 Dec my priorities were right (Betsy G01, the competence
+measurement, AMEXIO BE-17b, Betsy G02…), but next week, which has a lot of free
+time, showed only Dani, Salute and Meal prep blocks. The planner gave every task
+one block (60 minutes without an estimate) in the first free hole of the next 7
+days, starting from today. So the priorities took Thursday to Saturday, one hour
+each, and next week got the leftovers at the bottom of the list. No AMEXIO task
+has an estimate, so AMEXIO could never get more than an hour per task.
+
+**Options**
+1. *Keep one block per task, add estimates in Notion.* No code change, but I
+   would have to estimate every task, and the deadlines are provisional anyway.
+   It still plans "the next 7 days", not my week.
+2. *Let the model place every block* (as the chat planner `propose_plan` does).
+   Flexible, but not the same plan twice, harder to test, and it costs tokens on
+   every refresh of the dashboard.
+3. *Hours per project, placed by deterministic code* (chosen). A week is Monday
+   to Saturday; each big project has weekly hours; the hours already in my
+   calendar count; the other tasks get only what is left.
+
+**Decision** — Option 3. `planner.plan_week`: this week from today and next week,
+Monday to Saturday. Budgets in allocation order: Competenze 7 h (at least: the
+Python course), AMEXIO 6 h, Betsy 6 h. When the week is short, Betsy and AMEXIO
+are the ones that get less. A project is recognised by words in the title
+(`competenze`/`python`, `amexio`, `betsy`). Blocks are up to 2 h, one per project
+per day per round, so the hours are spread over the week. The tasks of no project
+(Dani, Salute, Meal prep…) are "a tempo perso": one block each, only in the time
+left. What does not fit is reported, never squeezed in.
+
+**Why** — It is how I think about my week (my answer of 3 Dec: "Betsy 6 ore,
+Amexio 6, competenze almeno 7"). It stays deterministic like the planner of
+5 Nov: same tasks and calendar, same plan, testable line by line. My real week of
+7–12 Dec is a test: 6 h of Betsy, 6 h of AMEXIO, no extra Competenze block
+because the Python lessons already make 7 h.
+
+**Consequences** — The calendar read now starts on this week's Monday (the past
+days count toward the budgets, they are not shown). A task without an estimate
+keeps getting its project's blocks until I tick it. Rejecting a block still
+rejects the whole task. The fixed split is a first step: the split by context
+("review on the 14th → AMEXIO 10 h, Betsy 4 h") is D2-101, the fixed meetings
+(Rud on Tuesday) and the portfolio reviews are D2-102. A task whose title names
+no project is never planned as a project, so the keywords must match my titles.
+
+**Evidence** — `test_planner.py` (D2-092 section, her week of 7 Dec),
+`test_live.py::test_the_state_plans_by_budget_and_this_mondays_hours_count`;
+three deliberate breaks (calendar hours ignored, no projects, a project filling
+one day) each make tests fail.
