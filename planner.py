@@ -210,12 +210,18 @@ def project_of(title):
     return None
 
 
-def planning_days(today):
-    """Monday to Saturday of this week from today on, then of next week."""
+# Her 3 Dec: "se guardo da qui a 3 settimane devo avere già l'idea dei blocchi"
+# (D2-124): this week and the three after.
+HORIZON_WEEKS = 4
+
+
+def planning_days(today, weeks=None):
+    """Monday to Saturday of this week from today on, then of the following
+    weeks: ``weeks`` weeks in all."""
+    weeks = HORIZON_WEEKS if weeks is None else weeks
     monday = today - timedelta(days=today.weekday())
-    this_week = [monday + timedelta(days=n) for n in range(SATURDAY + 1)]
-    next_week = [day + timedelta(days=7) for day in this_week]
-    return [day for day in this_week if day >= today] + next_week
+    week = [monday + timedelta(days=n) for n in range(SATURDAY + 1)]
+    return [day + timedelta(days=7 * n) for n in range(weeks) for day in week if day + timedelta(days=7 * n) >= today]
 
 
 def minutes_in_calendar(events, project, week_monday):
@@ -348,8 +354,12 @@ def _task_for(queue, day):
     return startable[0] if startable else None
 
 
-def plan_week(tasks, events, today, budgets=DEFAULT_BUDGETS, keep_working=True, anchors=None, ratios=None):
-    """Plan this week (from today) and next week, Monday to Saturday.
+def plan_week(tasks, events, today, budgets=DEFAULT_BUDGETS, keep_working=True, anchors=None, ratios=None,
+              weeks=None):
+    """Plan this week (from today) and the following ones (``weeks`` in all),
+    Monday to Saturday. The work goes on from one week to the next (D2-124):
+    what a week's blocks cover is not planned again the week after, so the
+    sub-phases follow each other over the weeks.
 
     ``tasks`` come in priority order; ``events`` cover both weeks, past days of
     this week included (they count toward the budgets). For each week, each
@@ -368,7 +378,7 @@ def plan_week(tasks, events, today, budgets=DEFAULT_BUDGETS, keep_working=True, 
     Returns {"blocks", "unplaced", "short"}: ``short`` lists the budgets that
     did not fit, as {"week", "project", "minutes"}.
     """
-    days = planning_days(today)
+    days = planning_days(today, weeks)
     anchors = WEEKLY_ANCHORS if anchors is None else anchors
     events = list(events) + anchor_events(days, anchors)
     of_day = {day: [e for e in events if e.start.date() == day] for day in days}
@@ -387,13 +397,21 @@ def plan_week(tasks, events, today, budgets=DEFAULT_BUDGETS, keep_working=True, 
     for project in by_project:
         by_project[project].sort(key=lambda task: (task.order is None, task.order or 0))
 
-    weeks = sorted({day - timedelta(days=day.weekday()) for day in days})
-    for monday in weeks:
+    # The work still to do, once for the whole horizon (D2-124): what the calendar
+    # already holds is taken out, then each week's blocks consume the same entries.
+    timed = [event for event in events if not event.all_day]
+    work = {project: _still_to_plan(by_project[project], timed, (ratios or {}).get(project, 1.0))
+            for project, _ in budgets}
+    mondays = sorted({day - timedelta(days=day.weekday()) for day in days})
+    for monday in mondays:
         week_days = [day for day in days if day - timedelta(days=day.weekday()) == monday]
         week_events = [event for event in events if not event.all_day
                        and monday <= event.start.date() < monday + timedelta(days=7)]
         need = {project: hours * 60 - minutes_in_calendar(events, project, monday) for project, hours in budgets}
-        queue = {project: _still_to_plan(by_project[project], week_events, (ratios or {}).get(project, 1.0))
+        # A task without an estimate never runs out: it is planned in every week whose
+        # calendar does not already name it.
+        queue = {project: [entry for entry in work[project]
+                           if entry[1] is not None or not any(covers(event, entry[0]) for event in week_events)]
                  for project, _ in budgets}
         def fill(fill_days, need):
             # Day by day: a day is filled before the next one is used (her 3 Dec:
@@ -438,6 +456,7 @@ def plan_week(tasks, events, today, budgets=DEFAULT_BUDGETS, keep_working=True, 
                             entry[1] -= minutes
                             if entry[1] <= 0:  # its estimate is covered: the next task of the project
                                 queue[project].remove(entry)
+                                work[project].remove(entry)
                         placed_something = True
 
         # First the guaranteed hours of each project (Saturday too, if needed).

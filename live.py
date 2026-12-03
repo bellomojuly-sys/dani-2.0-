@@ -22,6 +22,7 @@ from cycle import estimate_phase
 from dashboard import order_tasks, week_from
 from models import Event, Step
 from actual_time import ratios as estimate_ratios
+import planner
 from planner import plan_week, project_of
 
 RECENT_DAYS = 7  # the tasks she closed in the last week are in the chat (D2-084)
@@ -71,6 +72,7 @@ class Live:
         self.tasks = []
         self.events = []
         self.later_events = []  # the week after the shown one (D2-076)
+        self.horizon_events = []  # after that, up to the planner's horizon (D2-124): only for the plan
         self.earlier_events = []  # this week before today, for the budgets (D2-092)
         self.outcome = NOT_ASKED
         self.priority_signature = None
@@ -151,7 +153,8 @@ class Live:
         try:
             # From this Monday: the past days only count toward the week's
             # project budgets (D2-092), they are not shown.
-            events = self.fetch_events(monday, week_end + timedelta(days=LATER_DAYS))
+            horizon_end = max(week_end + timedelta(days=LATER_DAYS), monday + timedelta(weeks=planner.HORIZON_WEEKS))
+            events = self.fetch_events(monday, horizon_end)
         except Exception as failure:
             with self.lock:
                 self._record("calendar", failure)
@@ -159,7 +162,9 @@ class Live:
         with self.lock:
             self.earlier_events = [event for event in events if event.start.date() < today]
             self.events = [event for event in events if today <= event.start.date() < week_end]
-            self.later_events = [event for event in events if event.start.date() >= week_end]
+            later_end = week_end + timedelta(days=LATER_DAYS)
+            self.later_events = [event for event in events if week_end <= event.start.date() < later_end]
+            self.horizon_events = [event for event in events if event.start.date() >= later_end]
             self._record("calendar")
         return True
 
@@ -230,6 +235,7 @@ class Live:
             tasks, all_events, sources = list(self.tasks), list(self.events), dict(self.sources)
             later = list(self.later_events)
             earlier = list(self.earlier_events)
+            horizon = list(self.horizon_events)
             done_times = list(self.done_times)
             recent_done = list(self.recent_done)
             fresh = self.priority_signature == self._signature(settings.context)
@@ -245,7 +251,7 @@ class Live:
         plannable = [task for task in ordered if task.id not in rejected]
         # The week by project budgets, Monday to Saturday of this week and the
         # next (D2-092); the past days of this week count toward the budgets.
-        week = [event for event in earlier + events + later if event.key not in hidden]
+        week = [event for event in earlier + events + later + horizon if event.key not in hidden]
         # D2-122: how much longer (or shorter) her tasks of each project really take.
         ratios = estimate_ratios(done_times, project_of)
         plan = plan_week(plannable, week + _time_already_gone(now), today, ratios=ratios)

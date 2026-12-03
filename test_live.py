@@ -207,7 +207,7 @@ def test_force_asks_again_with_the_same_tasks_and_context():
 # --- D2-076: the week after, for the chat only --------------------------------------
 
 
-def test_one_calendar_read_covers_two_weeks_and_only_the_shown_week_is_events():
+def test_one_calendar_read_covers_the_horizon_and_only_the_shown_week_is_events():
     from models import Event
 
     asked = []
@@ -221,8 +221,9 @@ def test_one_calendar_read_covers_two_weeks_and_only_the_shown_week_is_events():
 
     live = _live(fetch_events=fetch)
     live.refresh("calendar")
-    # One call, from this Monday (D2-092: the past days count toward the budgets) to 14 days ahead.
-    assert asked == [(date(2026, 11, 9), date(2026, 11, 24))]
+    # One call, from this Monday (D2-092: the past days count toward the budgets) to the end of
+    # the planner's four weeks (D2-124); the shown week and the 7 days after stay as they were.
+    assert asked == [(date(2026, 11, 9), date(2026, 12, 7))]
     assert [e.title for e in live.earlier_events] == ["giorno 9"]  # counted, never shown
     state = live.state(hide_event(UserSettings(), live.later_events[1], NOW))
     assert [e["title"] for e in state["events"]] == ["giorno 10", "giorno 16"]
@@ -324,3 +325,22 @@ def test_the_sub_phases_of_project_tasks_are_read_at_most_every_five_minutes():
     assert asked == ["g02", "g02"]
     g02 = live.find_task("g02")
     assert [s.text for s in g02.steps] == ["Build: server MCP"] and g02.goal == "MCP"
+
+
+
+def test_the_plan_reaches_three_weeks_ahead_and_the_steps_go_on_across_weeks():
+    """D2-124, her 3 Dec: "se guardo da qui a 3 settimane devo avere già l'idea dei blocchi"."""
+    from models import Event, Step, Task
+
+    far = Event(calendar="studio", title="Betsy · G02 — Studio", start=datetime(2026, 11, 30, 10, tzinfo=AMSTERDAM),
+                end=datetime(2026, 11, 30, 12, tzinfo=AMSTERDAM))
+    g02 = Task(id="g02", title="Betsy · G02", status="Not Started", duration_minutes=60 * 200,
+               steps=[Step(text=f"Fase {n}") for n in range(1, 21)])
+    live = Live(lambda: [g02], lambda start, end: [far], lambda *a: {"ok": False, "reason": "x", "priority": None},
+                clock=lambda: NOW)
+    live.refresh("all")
+    blocks = live.state(UserSettings())["blocks"]
+    assert max(block["start"][:10] for block in blocks) >= "2026-11-30"  # the fourth week has blocks
+    steps = [block["step"] for block in blocks]
+    assert steps == sorted(steps, key=lambda text: int(text.split()[1]))  # never a step before the one it follows
+    assert not any(block["start"].startswith("2026-11-30T10") for block in blocks)  # the far event is busy

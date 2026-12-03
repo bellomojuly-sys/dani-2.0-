@@ -26,9 +26,11 @@ SUNDAY = date(2026, 11, 15)
 
 @pytest.fixture(autouse=True)
 def _no_weekly_anchors(monkeypatch):
-    """Rud's Tuesday (D2-116) is off here; its own tests pass the anchors."""
+    """Rud's Tuesday (D2-116) is off here; its own tests pass the anchors.
+    The tests written for two weeks keep two weeks; the D2-124 tests pass ``weeks``."""
     import planner
     monkeypatch.setattr(planner, "WEEKLY_ANCHORS", ())
+    monkeypatch.setattr(planner, "HORIZON_WEEKS", 2)
 
 
 def _at(day, hour, minute=0):
