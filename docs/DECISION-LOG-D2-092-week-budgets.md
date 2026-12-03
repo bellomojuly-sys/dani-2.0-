@@ -78,6 +78,19 @@ project can run out of work; only then do the other tasks get time. A task
 without an estimate never runs out: with those, the other tasks get nothing,
 which is what she asked.
 
+**Her answer of 3 Dec, late evening (D2-124 to D2-128)** — "La deve fare in
+automatico": the split of hours is not proposed to her for a yes, the model
+chooses it for each week and code only checks it (D2-127; the other option, a
+weekly question, was her "no"). She wants four weeks already planned (D2-124),
+so the planner keeps one queue of work for the whole horizon: a step planned
+in week 1 is not planned again in week 2. "Riprogrammala a domani" moves a
+task with a "not before" day and removes its future study blocks with the
+same yes (D2-125); a task that cannot start yet holds back the tasks after it
+in its project, so moving G02 never lets G03 start first. High Focus moves
+away from the period, the days before it and a tired day, with two hours of
+margin (D2-126): her "le spostiamo a un altro giorno". The calendar is written
+only with her one yes on Sunday's plan (D2-128), never by the planner alone.
+
 **Evidence** — `test_planner.py` (D2-092 section, her week of 7 Dec),
 `test_live.py::test_the_state_plans_by_budget_and_this_mondays_hours_count`;
 three deliberate breaks (calendar hours ignored, no projects, a project filling

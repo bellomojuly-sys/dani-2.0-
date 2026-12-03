@@ -45,6 +45,7 @@ from propose import (
     TaskProposal,
     ParkProposal,
     parked_idea,
+    block_description,
     build_block_proposal,
     PROPOSE_PLAN_SCHEMA,
     build_plan_proposals,
@@ -88,6 +89,8 @@ from store import (
 
 BRIEFING_HOUR, BRIEFING_MINUTE = 6, 30  # D2-089: the morning message, sent by the minute clock
 BRIEFING_RETRY = timedelta(minutes=10)  # D2-089: a failed briefing is tried again after this
+SUNDAY_PLAN_HOUR = 18  # D2-128: Sunday evening, next week's plan on Telegram
+SUNDAY_PLAN_KEY = "sunday_plan_sent"  # the last Sunday it went out, in the memory store
 BRIEFING_KEY = "briefing_sent"  # D2-089: the last day the briefing went out, in the memory store
 
 REFRESH_SECONDS = 60
@@ -986,7 +989,7 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
             while proposal.blocks:
                 block = proposal.blocks[0]
                 try:
-                    created.append(create_block(block.title, block.start, block.end, ""))
+                    created.append(create_block(block.title, block.start, block.end, block.description))
                 except (RuntimeError, ValueError) as failure:
                     live.refresh("calendar")
                     raise HTTPException(status_code=502, detail=f"creati {len(created)} blocchi su {total}: {failure}")
@@ -1175,6 +1178,50 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
     queued = []            # (at, text) messages waiting for their time (wake follow-ups)
     clock_state = {"last": live.clock()}  # the last minute the clock already handled
     briefing_tried = {}  # D2-089: day -> the last time the clock tried to send the briefing
+    sunday_tried = {}  # D2-128: Sunday -> the last time the clock tried to send the week's plan
+    sent_sundays = set()
+
+    def week_plan(monday):
+        """D2-128: the planner's blocks of the week from ``monday``, as one plan
+        for one yes; each block with its step and its description (D2-119)."""
+        state = live.state(settings())
+        end = monday + timedelta(days=7)
+        made = []
+        for row in state["blocks"]:
+            start, finish = datetime.fromisoformat(row["start"]), datetime.fromisoformat(row["end"])
+            task = live.find_task(row["task_id"])
+            if task is None or not monday <= start.date() < end:
+                continue
+            made.append(BlockProposal(id=uuid.uuid4().hex[:8], task_id=task.id, title=row["title"], start=start,
+                                      end=finish, description=block_description(task, row.get("step"))))
+        hours = next((row for row in state.get("week_hours", []) if row["week"] == monday.isoformat()), None)
+        return made, hours
+
+    def send_sunday_plan(now):
+        """Sunday evening: next week's blocks, day by day, with Conferma tutto. Her yes
+        writes them all in the study calendar (title with the step, description, no notifications)."""
+        monday = now.date() + timedelta(days=1)
+        made, hours = week_plan(monday)
+        if not made:
+            tell("Per la settimana prossima non ho blocchi da proporti.")
+            return
+        rows = current_forecast()
+        fine, line = verdict(made, rows["rows"], rows["error"])
+        plan = PlanProposal(id=uuid.uuid4().hex[:8], blocks=made, fine=fine, verdict=line)
+        proposals[plan.id] = plan
+        hidden = {entry.key for entry in settings().hidden_events}
+        events = [e for e in live.events + live.later_events
+                  if e.key not in hidden and monday <= e.start.date() < monday + timedelta(days=7)]
+        head = "Il piano della settimana prossima."
+        if hours:
+            head += " Ore: " + " · ".join(f"{p} {h:g}" for p, h in hours["hours"].items()) + f" ({hours['reason']})."
+        tell(describe_plan(made, events, line, head),
+             [("Conferma tutto", f"c:{plan.id}"), ("Cambia qualcosa", f"m:{plan.id}")])
+
+    def sunday_plan_sent(day):
+        if day not in sent_sundays and remember("get", SUNDAY_PLAN_KEY) == day.isoformat():
+            sent_sundays.add(day)
+        return day in sent_sundays
 
     def tell(text, buttons=None):
         telegram["send"](text, buttons)
@@ -1340,6 +1387,17 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
             return 0
         last = clock_state["last"]
         clock_state["last"] = now
+        if now.weekday() == 6 and now.hour >= SUNDAY_PLAN_HOUR and not sunday_plan_sent(now.date()):
+            tried_at = sunday_tried.get(now.date())
+            if tried_at is None or now - tried_at >= BRIEFING_RETRY:
+                sunday_tried.clear()
+                sunday_tried[now.date()] = now  # a failure is tried again in 10 minutes
+                try:
+                    send_sunday_plan(now)
+                    sent_sundays.add(now.date())
+                    remember("put", SUNDAY_PLAN_KEY, now.date().isoformat())  # a restart sends nothing twice
+                except Exception as failure:  # never stops the clock
+                    print(f"sunday plan: {failure!r}")
         briefing_at = now.replace(hour=BRIEFING_HOUR, minute=BRIEFING_MINUTE, second=0, microsecond=0)
         tried = briefing_tried.get(now.date())
         if briefing_at <= now and (tried is None or now - tried >= BRIEFING_RETRY) and not briefing_sent(now.date()):

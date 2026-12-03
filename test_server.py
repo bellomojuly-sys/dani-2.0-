@@ -1576,3 +1576,33 @@ def test_a_tired_day_in_her_diary_is_a_light_day_for_the_plan(tmp_path):
     assert http.get("/api/state").json()["light_days"] == [NOW.date().isoformat()]
     log.set(NOW.date(), {"energy": 4})
     assert http.get("/api/state").json()["light_days"] == []
+
+
+# --- D2-128: Sunday's plan of next week ------------------------------------------------
+
+def test_on_sunday_evening_next_weeks_plan_goes_once_and_her_yes_writes_every_block(tmp_path):
+    from models import Step
+
+    sunday = datetime(2026, 12, 6, 18, 0, tzinfo=AMSTERDAM)
+    g02 = Task(id="g02", title="Betsy · G02", status="Not Started", duration_minutes=180,
+               steps=[Step(text="Studio: MCP"), Step(text="Build: server")], goal="server MCP con test verdi")
+    live = Live(lambda: [g02], lambda start, end: [], lambda *a: {"ok": False, "reason": "x", "priority": None},
+                clock=lambda: sunday)
+    live.refresh("all")
+    created, tg = [], FakeTelegram()
+    app = create_app(live, lambda task_id: None, None, None, None, str(tmp_path / "s.json"), web_dir=None,
+                     telegram=tg, create_block=lambda title, start, end, description: created.append(
+                         (title, start, description)) or f"id-{len(created)}")
+    http = TestClient(app)
+    app.state.tick(sunday - timedelta(minutes=1))
+    assert not any("settimana prossima" in text for text, _ in tg.sent)  # not before 18:00
+    app.state.tick(sunday)
+    plans = [(text, buttons) for text, buttons in tg.sent if text.startswith("Il piano della settimana prossima")]
+    assert len(plans) == 1 and plans[0][1][0][0] == "Conferma tutto"
+    assert "lunedì" in plans[0][0].casefold() or "lun" in plans[0][0].casefold()
+    app.state.tick(sunday + timedelta(minutes=20))
+    assert sum(text.startswith("Il piano della settimana prossima") for text, _ in tg.sent) == 1  # once
+    _post(http, {"callback_query": {"id": "q", "data": plans[0][1][0][1], "message": {"chat": {"id": 42}}}})
+    assert [title for title, _, _ in created] == ["Betsy · G02 — Studio: MCP", "Betsy · G02 — Build: server"]
+    assert all(start.date() >= date(2026, 12, 7) for _, start, _ in created)
+    assert created[1][2] == "ID: G02\nFase: Build: server\nFatto quando: server MCP con test verdi"
