@@ -135,8 +135,8 @@ def plan_study_blocks(tasks, events, days):
 # (a Python lesson, an accepted Betsy block) count toward its budget. During a
 # lesson only University tasks, with one hour left free; Saturday only when
 # the week needs it. Tasks of
-# no project (Dani, Salute, Meal prep…) are "a tempo perso": they only get the
-# time left after the budgets.
+# no project (Dani, Salute, Meal prep…) are the last thing: they only get the
+# time left when the projects have no open work at all.
 DEFAULT_BUDGETS = (("Competenze", 7), ("AMEXIO", 6), ("Betsy", 6))
 # A task or an event belongs to a project when its title contains one of these
 # words (case does not matter). The first matching project wins.
@@ -271,7 +271,7 @@ def _task_for(queue, day):
     return queue[0]
 
 
-def plan_week(tasks, events, today, budgets=DEFAULT_BUDGETS):
+def plan_week(tasks, events, today, budgets=DEFAULT_BUDGETS, keep_working=True):
     """Plan this week (from today) and next week, Monday to Saturday.
 
     ``tasks`` come in priority order; ``events`` cover both weeks, past days of
@@ -283,8 +283,11 @@ def plan_week(tasks, events, today, budgets=DEFAULT_BUDGETS):
     a University task may also go into a lesson (lesson_slots). A block carries the project's first task still
     due that day and not already in the week's calendar; a task with an
     estimate gives way to the next one once its estimate is covered.
-    Then the tasks of no project are placed one block each in what is left,
-    never on Saturday and never in a lesson.
+    Then the rest of Monday to Friday goes to the projects too, as long as
+    they have open work: the budgets are a floor, not a ceiling
+    (``keep_working=False`` stops at the floor, for the tests of that phase). Only then
+    the tasks of no project (Dani, Salute, Meal prep…: "l'ultima cosa") get
+    one block each in what is left, never on Saturday and never in a lesson.
     Returns {"blocks", "unplaced", "short"}: ``short`` lists the budgets that
     did not fit, as {"week", "project", "minutes"}.
     """
@@ -307,37 +310,51 @@ def plan_week(tasks, events, today, budgets=DEFAULT_BUDGETS):
                        and monday <= event.start.date() < monday + timedelta(days=7)]
         need = {project: hours * 60 - minutes_in_calendar(events, project, monday) for project, hours in budgets}
         queue = {project: _still_to_plan(by_project[project], week_events) for project, _ in budgets}
-        # Day by day: a day is filled before the next one is used (her 3 Dec:
-        # "finire mercoledì alle 16:45 e Betsy venerdì è insensato"). Inside a
-        # day the projects take turns, one block each per round.
-        for day in week_days:
-            placed_something = True
-            while placed_something:
-                placed_something = False
-                for project, _ in budgets:
-                    # Less than a short block left: the budget is met (no 30-minute scraps).
-                    if need[project] < MIN_PROJECT_BLOCK_MINUTES or not queue[project]:
-                        continue
-                    wanted = min(PROJECT_BLOCK_MINUTES, need[project], MAX_MINUTES_PER_DAY - used[day])
-                    if wanted < MIN_PROJECT_BLOCK_MINUTES:
-                        continue
-                    entry = _task_for(queue[project], day)
-                    lists = [slots[day], in_lessons[day]] if _in_lesson_allowed(entry[0]) else [slots[day]]
-                    cut = _take_earliest(lists, wanted, MIN_PROJECT_BLOCK_MINUTES)
-                    if cut is None:
-                        continue
-                    minutes = int((cut[1] - cut[0]).total_seconds() // 60)
-                    blocks.append(StudyBlock(task_id=entry[0].id, title=entry[0].title, start=cut[0], end=cut[1]))
-                    used[day] += minutes
-                    need[project] -= minutes
-                    if entry[1] is not None:
-                        entry[1] -= minutes
-                        if entry[1] <= 0 and len(queue[project]) > 1:
-                            queue[project].remove(entry)
-                    placed_something = True
+        def fill(fill_days, need):
+            # Day by day: a day is filled before the next one is used (her 3 Dec:
+            # "finire mercoledì alle 16:45 e Betsy venerdì è insensato"). Inside a
+            # day the projects take turns, one block each per round.
+            for day in fill_days:
+                placed_something = True
+                while placed_something:
+                    placed_something = False
+                    for project, _ in budgets:
+                        # Less than a short block left: the budget is met (no 30-minute scraps).
+                        if need[project] < MIN_PROJECT_BLOCK_MINUTES or not queue[project]:
+                            continue
+                        room = MAX_MINUTES_PER_DAY - used[day]
+                        if min(need[project], room) < MIN_PROJECT_BLOCK_MINUTES:
+                            continue
+                        entry = _task_for(queue[project], day)
+                        # Never longer than what is left of the task's estimate.
+                        left = entry[1] if entry[1] is not None else PROJECT_BLOCK_MINUTES
+                        wanted = min(PROJECT_BLOCK_MINUTES, need[project], room, left)
+                        minimum = min(MIN_PROJECT_BLOCK_MINUTES, wanted)
+                        lists = [slots[day], in_lessons[day]] if _in_lesson_allowed(entry[0]) else [slots[day]]
+                        cut = _take_earliest(lists, wanted, minimum)
+                        if cut is None:
+                            continue
+                        minutes = int((cut[1] - cut[0]).total_seconds() // 60)
+                        blocks.append(StudyBlock(task_id=entry[0].id, title=entry[0].title, start=cut[0], end=cut[1]))
+                        used[day] += minutes
+                        need[project] -= minutes
+                        if entry[1] is not None:
+                            entry[1] -= minutes
+                            if entry[1] <= 0:  # its estimate is covered: the next task of the project
+                                queue[project].remove(entry)
+                        placed_something = True
+
+        # First the guaranteed hours of each project (Saturday too, if needed).
+        fill(week_days, need)
         for project, _ in budgets:
             if need[project] >= MIN_PROJECT_BLOCK_MINUTES and queue[project]:
                 short.append({"week": monday, "project": project, "minutes": need[project]})
+        # Then, her 3 Dec: "se ho del tempo libero vado avanti a lavorare su
+        # competenze, Betsy e AMEXIO". The rest of Monday to Friday goes to the
+        # projects as long as they have open work; Saturday stays free.
+        if keep_working:
+            fill([day for day in week_days if day.weekday() != SATURDAY],
+                 {project: float("inf") for project, _ in budgets})
 
     unplaced = []
     for task in others:

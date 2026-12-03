@@ -69,6 +69,15 @@ se c'è da lavorare si lavora"), and never by the tasks outside the budgets. Her
 rule "rotazione alla pari" gave way to her own answer: Competenze stays
 guaranteed.
 
+**The budgets are a floor (3 Dec, evening)** — "I blocchi di Dani sono l'ultima
+cosa: se ho del tempo libero, dalle 10 alle 20, vado avanti a lavorare su
+competenze, Betsy e AMEXIO". After the guaranteed hours, the rest of Monday to
+Friday goes on to the three projects while they have open work; Saturday stays
+free for that extra. A task whose estimate is covered counts as done, so a
+project can run out of work; only then do the other tasks get time. A task
+without an estimate never runs out: with those, the other tasks get nothing,
+which is what she asked.
+
 **Evidence** — `test_planner.py` (D2-092 section, her week of 7 Dec),
 `test_live.py::test_the_state_plans_by_budget_and_this_mondays_hours_count`;
 three deliberate breaks (calendar hours ignored, no projects, a project filling
