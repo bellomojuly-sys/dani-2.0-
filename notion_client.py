@@ -209,6 +209,22 @@ def set_status(token, page_id, status, http=patch_json):
     return True
 
 
+def set_actual_time(token, page_id, minutes, http=patch_json):
+    """D2-121: write how long a task really took in "Actual Time" (minutes).
+
+    Only that property is sent; Notion's answer must show the same number
+    (read-back), or we raise instead of reporting a save that did not happen.
+    """
+    if not isinstance(minutes, int) or minutes <= 0:
+        raise ValueError(f"not a duration in minutes: {minutes!r}")
+    body = {"properties": {"Actual Time": {"number": minutes}}}
+    answer = http(f"{API}/pages/{page_id}", _headers(token), body)
+    found = ((answer.get("properties") or {}).get("Actual Time") or {}).get("number")
+    if found != minutes:
+        raise RuntimeError(f"Notion did not confirm Actual Time = {minutes} (it says {found!r})")
+    return True
+
+
 def mark_done(token, page_id, http=patch_json):
     """Set Status = Done on one task page, with read-back (see set_status)."""
     return set_status(token, page_id, "Done", http)

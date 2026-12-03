@@ -513,3 +513,31 @@ def test_database_rows_are_short_lines_with_the_filled_properties():
         "Link": {"type": "url", "url": "https://x"}}}]}
     assert database_rows("tok", "d1", http=lambda *a: answer) == [
         "Reflection AMEXIO — Mese: Novembre; Tags: team, DL; Data: 2026-11-11; Ore: 2.5; Fatto: sì"]
+
+
+# --- D2-121: how long a task really took ---------------------------------------------
+
+
+def test_set_actual_time_sends_only_that_number_and_reads_it_back():
+    from notion_client import set_actual_time
+
+    seen = {}
+
+    def http(url, headers, body):
+        seen.update(url=url, body=body)
+        return {"properties": {"Actual Time": {"number": 150}}}
+
+    assert set_actual_time("tok", "page-1", 150, http=http) is True
+    assert seen == {"url": "https://api.notion.com/v1/pages/page-1",
+                    "body": {"properties": {"Actual Time": {"number": 150}}}}
+
+
+def test_set_actual_time_refuses_a_bad_duration_and_an_unconfirmed_save():
+    from notion_client import set_actual_time
+
+    with pytest.raises(ValueError, match="not a duration"):
+        set_actual_time("tok", "p", 0, http=lambda *a: {})
+    with pytest.raises(ValueError, match="not a duration"):
+        set_actual_time("tok", "p", "2 ore", http=lambda *a: {})
+    with pytest.raises(RuntimeError, match="did not confirm Actual Time = 90"):
+        set_actual_time("tok", "p", 90, http=lambda *a: {"properties": {"Actual Time": {"number": None}}})

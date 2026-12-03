@@ -70,6 +70,7 @@ from telegram_client import read_update
 from wake_call import Morning, new_question, twiml_done, twiml_question, wake_time_today
 from urllib.parse import parse_qsl
 from forecast import describe as describe_forecast
+from actual_time import parse_minutes, say_minutes
 from cycle import CycleSettings
 from store import (
     SETTINGS_FILE,
@@ -154,6 +155,13 @@ class TaskBody(BaseModel):
     task_id: str = Field(min_length=1)
 
 
+class ActualTimeBody(BaseModel):
+    """D2-121: her answer to "quanto ci hai messo?" for a task she just closed."""
+
+    task_id: str = Field(min_length=1)
+    text: str = Field(min_length=1, max_length=200)
+
+
 def _local_time(iso):
     """A mail date in the sender's time zone → Amsterdam time, so the Home shows her clock."""
     if not iso:
@@ -162,6 +170,9 @@ def _local_time(iso):
 
     return datetime.fromisoformat(iso).astimezone(AMSTERDAM).isoformat(timespec="minutes")
 
+
+# D2-121: the quick answers under "quanto ci hai messo?" on Telegram.
+TIME_BUTTONS = (("30 min", 30), ("1 h", 60), ("2 h", 120), ("3 h", 180), ("4 h", 240))
 
 PLAN_WORDS = ("pianific", "organizz", "rifammi la settimana", "rifai la settimana")
 
@@ -177,7 +188,7 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
                create_block=None, create_task=None, read_tools=None, usage_log=None, life=None,
                week_focus=None, send_note=None, character=None, mood_log=None, telegram=None,
                caller=None, memory=None, mail=None, fitbit=None, set_status=None,
-               competences_path=None):
+               competences_path=None, set_actual_time=None):
     """Build the app. mark_done(task_id) performs the Notion write;
     set_status(task_id, status) puts a task back (D2-079: with it, the chat may
     mark tasks Done from her words, and "Annulla" undoes it);
@@ -209,8 +220,10 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
     reactions, daily measures; it never stops Dani when it fails. mail is
     f(since) -> [message dicts] (read-only); fitbit is a fitbit_client.Fitbit.
     competences_path (D2-094) is the competence map file; None = the one in
-    the repository."""
+    the repository. set_actual_time(task_id, minutes) writes how long a task
+    really took in Notion (D2-121), or is None: then nothing is asked."""
     proposals = {}  # id -> Proposal waiting for her Confirm; lost at restart on purpose
+    closed = {}  # D2-121: task id -> title of the tasks she just closed, waiting for "quanto ci hai messo?"
 
     def remember(method, *args):
         """Write to the memory store if there is one; a failure is printed, never raised."""
@@ -373,7 +386,11 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
             except RuntimeError as failure:
                 raise HTTPException(status_code=502, detail=str(failure))
             live.drop_task(task.id)
-            return {"ok": True, "notion": "done", "title": task.title}
+            answer = {"ok": True, "notion": "done", "title": task.title}
+            if set_actual_time is not None:
+                closed[task.id] = task.title
+                answer["ask_time"] = [{"id": task.id, "title": task.title}]
+            return answer
         event = find_event_anywhere(body.id)
         if event is None:
             raise HTTPException(status_code=404, detail="evento non trovato nel calendario")
@@ -389,6 +406,28 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
             return {"ok": True, "calendar": "deleted", "title": event.title}
         write_settings(hide_event(current, event, live.clock()), settings_path)
         return {"ok": True, "calendar": "hidden, delete pending", "title": event.title}
+
+    def save_actual_time(task_id, text):
+        """D2-121: her answer → minutes → Notion "Actual Time", read back."""
+        if set_actual_time is None:
+            raise HTTPException(status_code=409, detail="Notion non è collegato in scrittura")
+        title = closed.get(task_id)
+        if title is None:
+            raise HTTPException(status_code=404, detail="non ho chiesto il tempo per questo task")
+        try:
+            minutes = parse_minutes(text)
+        except ValueError as problem:
+            raise HTTPException(status_code=422, detail=str(problem))
+        try:
+            set_actual_time(task_id, minutes)
+        except RuntimeError as failure:
+            raise HTTPException(status_code=502, detail=str(failure))
+        closed.pop(task_id, None)
+        return {"ok": True, "minutes": minutes, "message": f"Segnato: {say_minutes(minutes)} per «{title}». Imparo."}
+
+    @api.post("/actual-time")
+    def post_actual_time(body: ActualTimeBody):
+        return save_actual_time(body.task_id, body.text)
 
     @api.post("/unhide")
     def post_unhide(body: KeyBody):
@@ -483,6 +522,10 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
             return {"reply": text, "reads": turn["reads"]}
         proposals[record.id] = record
         answer = {"reply": text, "undo": record.model_dump(), "reads": turn["reads"]}
+        if set_actual_time is not None:
+            for task in marked:
+                closed[task.id] = task.title
+            answer["ask_time"] = [{"id": task.id, "title": task.title} for task in marked]
         followup = review_and_replan("Ho appena segnato come fatti: " + "; ".join(t.title for t in marked) + ".")
         if followup is not None:
             answer["followup"] = followup  # D2-080: the week again, now that this is done
@@ -1081,6 +1124,7 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
             return
         if answer.get("undo"):
             tell(answer["reply"], [("Annulla", f"u:{answer['undo']['id']}")])
+            ask_time(answer.get("ask_time") or [])
             if answer.get("followup"):
                 show_answer(answer["followup"])
             return
@@ -1098,6 +1142,14 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
                 what += f" → {card['new_start'][8:10]}/{card['new_start'][5:7]} {card['new_start'][11:16]}"
             warnings = "".join(f"\n⚠ {w}" for w in card.get("warnings", []))
             tell(what + warnings, [("Conferma", f"c:{card['id']}"), ("Rifiuta", f"r:{card['id']}")])
+
+    waiting_time = []  # D2-121: the task whose time Telegram asked last; a typed answer goes there
+
+    def ask_time(tasks):
+        for task in tasks:
+            tell(f"Quanto ci hai messo per «{task['title']}»? Scrivimelo (es. 2 ore, 1h30) o scegli:",
+                 [(label, f"t:{task['id']}:{minutes}") for label, minutes in TIME_BUTTONS])
+            waiting_time[:] = [task["id"]]
 
     def talk(text):
         # The memory store keeps the chat across Render's restarts; without it, this process does.
@@ -1149,6 +1201,18 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
                 text = "Questo bottone non c'è più: usa Fatto o Non fatto."
             telegram["answer"](update["callback_id"], text)
             return {"ok": True}
+        if update["kind"] == "button" and update["data"].startswith("t:"):
+            # D2-121: a time button under "quanto ci hai messo?".
+            _, task_id, minutes = (update["data"].split(":") + ["", ""])[:3]
+            try:
+                text = save_actual_time(task_id, f"{minutes} min")["message"]
+                if waiting_time == [task_id]:
+                    waiting_time.clear()
+            except HTTPException as failure:
+                text = f"Non segnato: {failure.detail}"
+            telegram["answer"](update["callback_id"], text)
+            tell(text)
+            return {"ok": True}
         if update["kind"] == "button":
             action, _, proposal_id = update["data"].partition(":")
             try:
@@ -1182,6 +1246,20 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
             text = update["text"]
             if text.strip() == "/start":
                 tell("Eccomi, July. Scrivimi o mandami un vocale: la giornata, un piano, come stai.")
+                return {"ok": True}
+        if waiting_time:
+            # D2-121: right after "quanto ci hai messo?", a message that is a duration is the
+            # answer; anything else is a normal message and the question is dropped.
+            task_id = waiting_time.pop()
+            try:
+                parse_minutes(text)
+            except ValueError:
+                pass
+            else:
+                try:
+                    tell(save_actual_time(task_id, text)["message"])
+                except HTTPException as failure:
+                    tell(f"Non segnato: {failure.detail}")
                 return {"ok": True}
         talk(text)
         return {"ok": True}
@@ -1335,6 +1413,7 @@ if __name__ == "__main__":  # pragma: no cover
     from models import AMSTERDAM
     from notion_client import create_task as notion_create_task
     from notion_client import mark_done as notion_mark_done
+    from notion_client import set_actual_time as notion_set_actual_time
     from notion_client import set_status as notion_set_status
     from notion_client import page_text, query_open_tasks, query_projects, query_recent_done
     from notion_client import database_rows, search as search_notion_pages
@@ -1372,6 +1451,7 @@ if __name__ == "__main__":  # pragma: no cover
         clock = lambda: datetime.combine(date(2026, 11, 10), datetime.now(AMSTERDAM).time(), tzinfo=AMSTERDAM)
         mark_done = lambda task_id: True  # demo: nothing is written to Notion
         set_status = lambda task_id, status: True
+        set_actual_time = lambda task_id, minutes: True
         settings_path = "data/demo-settings.json"
     else:
         env = load_settings()
@@ -1384,6 +1464,7 @@ if __name__ == "__main__":  # pragma: no cover
         clock = lambda: datetime.now(AMSTERDAM)
         mark_done = lambda task_id: notion_mark_done(env["notion_token"], task_id)
         set_status = lambda task_id, status: notion_set_status(env["notion_token"], task_id, status)
+        set_actual_time = lambda task_id, minutes: notion_set_actual_time(env["notion_token"], task_id, minutes)
         create_task = lambda title, area, deadline, duration: notion_create_task(
             env["notion_token"], env["notion_database_id"], title,
             area=area, deadline=deadline, duration_minutes=duration)
@@ -1613,7 +1694,7 @@ if __name__ == "__main__":  # pragma: no cover
                      create_task=create_task, read_tools=read_tools, usage_log=usage_log, life=life,
                      week_focus=week_focus, send_note=send_note, character=character, mood_log=mood_log,
                      telegram=telegram, caller=caller, memory=memory, mail=mail, fitbit=fitbit,
-                     set_status=set_status)
+                     set_status=set_status, set_actual_time=set_actual_time)
     # Started after the app exists: after_refresh uses app.state.tick.
     threading.Thread(target=refresh_forever, args=(live, settings_path), kwargs={"after": after_refresh}, daemon=True).start()
     print(f"Dani dashboard on http://{host}:{port}" + (" (demo data)" if demo else ""))

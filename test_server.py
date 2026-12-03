@@ -1449,3 +1449,73 @@ def test_a_failed_briefing_is_tried_again_after_ten_minutes_not_every_minute(tmp
     assert "briefing_sent" not in memory.kv
     app.state.tick(at + timedelta(minutes=10))  # 06:40: the second try goes out
     assert len(_mornings(tg)) == 1
+
+
+# --- D2-121: "quanto ci hai messo?" after she marks a task Done ------------------------
+
+
+def _timed_app(tmp_path, rounds=(), telegram=None, refuse=False):
+    from test_chat import ScriptedChat
+
+    rig, saved = Rig(tmp_path), []
+
+    def set_actual_time(task_id, minutes):
+        if refuse:
+            raise RuntimeError("Notion did not confirm Actual Time")
+        saved.append((task_id, minutes))
+        return True
+
+    app = create_app(rig.live, rig.done.append, ScriptedChat(list(rounds)), None, None, rig.path, web_dir=None,
+                     telegram=telegram, set_status=lambda *a: True, set_actual_time=set_actual_time)
+    return rig, saved, TestClient(app)
+
+
+def test_a_tick_asks_the_time_and_her_answer_is_saved_in_notion(tmp_path):
+    rig, saved, http = _timed_app(tmp_path)
+    answer = http.post("/api/tick", json={"kind": "task", "id": TASKS[0].id}).json()
+    assert answer["ask_time"] == [{"id": TASKS[0].id, "title": TASKS[0].title}]
+    body = http.post("/api/actual-time", json={"task_id": TASKS[0].id, "text": "1h30"}).json()
+    assert saved == [(TASKS[0].id, 90)]
+    assert body["message"] == f"Segnato: 1 h 30 per «{TASKS[0].title}». Imparo."
+    again = http.post("/api/actual-time", json={"task_id": TASKS[0].id, "text": "2 ore"})
+    assert again.status_code == 404 and saved == [(TASKS[0].id, 90)]  # asked once, saved once
+
+
+def test_an_answer_without_a_duration_a_task_not_asked_and_a_failed_save_are_refused(tmp_path):
+    rig, saved, http = _timed_app(tmp_path)
+    assert http.post("/api/actual-time", json={"task_id": TASKS[0].id, "text": "2 ore"}).status_code == 404
+    http.post("/api/tick", json={"kind": "task", "id": TASKS[0].id})
+    bad = http.post("/api/actual-time", json={"task_id": TASKS[0].id, "text": "boh"})
+    assert bad.status_code == 422 and "non trovo una durata" in bad.json()["detail"] and saved == []
+    rig, saved, http = _timed_app(tmp_path, refuse=True)
+    http.post("/api/tick", json={"kind": "task", "id": TASKS[0].id})
+    assert http.post("/api/actual-time", json={"task_id": TASKS[0].id, "text": "2 ore"}).status_code == 502
+
+
+def test_without_the_notion_write_nothing_is_asked(rig):
+    assert "ask_time" not in rig.http.post("/api/tick", json={"kind": "task", "id": TASKS[0].id}).json()
+
+
+def test_on_telegram_ho_finito_asks_the_time_with_buttons_and_a_typed_answer(tmp_path):
+    tg = FakeTelegram()
+    rig, saved, http = _timed_app(tmp_path, [("", [("mark_done", '{"tasks": ["t1"]}')])] * 2, telegram=tg)
+    first = rig.http.get("/api/state").json()["tasks"][0]
+    _post(http, {"message": {"chat": {"id": 42}, "text": "ho chiuso la teoria"}})
+    question, buttons = tg.sent[1]
+    assert question.startswith(f"Quanto ci hai messo per «{first['title']}»?")
+    assert buttons[2] == ("2 h", f"t:{first['id']}:120")
+    _post(http, {"message": {"chat": {"id": 42}, "text": "ci ho messo 3 ore"}})  # typed, not a button
+    assert saved == [(first["id"], 180)] and tg.sent[-1][0].startswith("Segnato: 3 h")
+
+
+def test_on_telegram_a_time_button_saves_and_another_message_drops_the_question(tmp_path):
+    from test_chat import ScriptedChat
+
+    tg = FakeTelegram()
+    rig, saved, http = _timed_app(tmp_path, [("", [("mark_done", '{"tasks": ["t1"]}')]), ("Ciao.", [])], telegram=tg)
+    first = rig.http.get("/api/state").json()["tasks"][0]
+    _post(http, {"message": {"chat": {"id": 42}, "text": "ho chiuso la teoria"}})
+    _post(http, {"message": {"chat": {"id": 42}, "text": "com'è domani?"}})  # not a duration: a normal message
+    assert saved == [] and tg.sent[-1][0] == "Ciao."
+    _post(http, {"callback_query": {"id": "q", "data": f"t:{first['id']}:60", "message": {"chat": {"id": 42}}}})
+    assert saved == [(first["id"], 60)] and tg.answers[-1].startswith("Segnato: 1 h")

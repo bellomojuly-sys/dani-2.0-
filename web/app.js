@@ -111,7 +111,8 @@ function tick(kind, id, title) {
     pending.delete(id);
     sent.add(id);
     try {
-      await api("/api/tick", { method: "POST", json: { kind, id } });
+      const done = await api("/api/tick", { method: "POST", json: { kind, id } });
+      if (done.ask_time) askTime(done.ask_time);  // D2-121
       poll();
     } catch (failure) {
       sent.delete(id);
@@ -127,6 +128,39 @@ function tick(kind, id, title) {
     onAction: () => { clearTimeout(timer); pending.delete(id); render(); },
   });
   render();
+}
+
+// --- "quanto ci hai messo?" (D2-121) ------------------------------------------
+// After a task is Done, Dani asks how long it really took and saves it in
+// Notion "Actual Time": the estimates learn from it (D2-122). Quick answers or
+// her own words ("1h30", "mezz'ora"); the server reads them, nothing is guessed.
+
+const TIME_CHOICES = [["30 min", "30 min"], ["1 h", "1 ora"], ["2 h", "2 ore"], ["3 h", "3 ore"], ["4 h", "4 ore"]];
+
+function askTime(tasks) {
+  for (const task of tasks) {
+    const input = h("input", { class: "time-input", placeholder: "es. 1h30", "aria-label": "Quanto ci hai messo" });
+    const card = h("div", { class: "toast time-ask" });
+    const send = async (text) => {
+      if (!text.trim()) return;
+      try {
+        const saved = await api("/api/actual-time", { method: "POST", json: { task_id: task.id, text } });
+        card.remove();
+        toast(saved.message);
+      } catch (failure) {
+        toast(`Non segnato: ${failure.message}`, { bad: true, ms: 6000 });
+      }
+    };
+    input.addEventListener("keydown", (event) => { if (event.key === "Enter") send(input.value); });
+    card.append(
+      h("span", {}, `Quanto ci hai messo per «${task.title}»?`),
+      h("div", { class: "time-choices" },
+        ...TIME_CHOICES.map(([label, text]) => h("button", { onclick: () => send(text) }, label)),
+        input, h("button", { onclick: () => send(input.value) }, "Salva"),
+        h("button", { class: "time-skip", "aria-label": "Non adesso", onclick: () => card.remove() }, "✕")),
+    );
+    $("#toasts").append(card);
+  }
 }
 
 function tickButton(kind, id, title) {
@@ -793,6 +827,7 @@ async function send(text) {
     if (answer.proposal) ({ task: addTaskProposal, delete: addDeleteProposal }[answer.proposal.kind] || addProposal)(answer.proposal);
     if (answer.plan) addPlanProposal(answer.plan);  // a whole plan, one yes (D2-071)
     if (answer.undo) addUndo(answer.undo);  // tasks already marked Done, one tap to put them back (D2-079)
+    if (answer.ask_time) askTime(answer.ask_time);  // D2-121: how long they really took
     if (answer.followup) {  // D2-080: the week again, now that something is done
       addMessage("assistant", answer.followup.reply);
       if (answer.followup.plan) addPlanProposal(answer.followup.plan);

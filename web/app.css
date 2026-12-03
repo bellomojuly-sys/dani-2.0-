@@ -85,6 +85,11 @@ textarea{resize:vertical;line-height:1.5}
 .toast{display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:18px;background:rgba(43,26,36,0.94);color:#fff;font-size:14px}
 .toast span{flex:1;min-width:0;overflow-wrap:anywhere}
 .toast.bad{background:#8E1F1F}
+.toast.time-ask{flex-direction:column;align-items:stretch}
+.time-choices{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.time-choices button{min-height:36px}
+.time-input{flex:1;min-width:90px;min-height:36px;border-radius:12px;border:0;padding:0 10px;font:inherit}
+.time-skip{margin-left:auto}
 .toast button{font:inherit;font-weight:700;background:none;border:0;color:#F9C7D6;cursor:pointer;padding:4px}
 
 /* chat */
