@@ -6,7 +6,7 @@ classic feasibility test for deadlines), Dani compares:
     deadline on or before it (a task without an estimate counts
     DEFAULT_MINUTES, and the forecast says how many were guessed);
   - the free study time from now to that day: the planner's own free slots
-    (her rules: no Sunday, from 09:30, until 16:00 on shift days or 20:00,
+    (her rules: no Sunday, from 10:00, until 16:00 on shift days or 20:00,
     at most 7 hours a day), counting only what is still ahead today.
 
 ratio = work / free time → "in linea" (≤ 0.7), "stretta" (≤ 1.0), "a rischio"

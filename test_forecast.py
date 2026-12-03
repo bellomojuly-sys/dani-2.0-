@@ -13,10 +13,10 @@ def task(title, deadline, minutes=None):
 
 
 def test_a_free_weekday_has_seven_hours_and_a_shift_day_ends_at_16():
-    assert free_minutes(MONDAY.date(), [], MONDAY) == 7 * 60  # 09:30–20:00 is 10.5 h, capped at 7
+    assert free_minutes(MONDAY.date(), [], MONDAY) == 7 * 60  # 10:00–20:00 is 10 h, capped at 7
     shift = Event(calendar="lavoro", title="Turno", start=datetime(2026, 11, 30, 17, tzinfo=AMSTERDAM),
                   end=datetime(2026, 11, 30, 23, tzinfo=AMSTERDAM))
-    assert free_minutes(MONDAY.date(), [shift], MONDAY) == 6 * 60 + 30  # 09:30–16:00
+    assert free_minutes(MONDAY.date(), [shift], MONDAY) == 6 * 60  # 10:00–16:00
     noon = MONDAY.replace(hour=12)
     assert free_minutes(MONDAY.date(), [], noon) == 7 * 60  # 12:00–20:00 is 8 h, still capped
     assert free_minutes(MONDAY.date(), [], MONDAY.replace(hour=18)) == 120  # only what is left today

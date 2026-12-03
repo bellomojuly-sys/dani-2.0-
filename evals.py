@@ -145,7 +145,7 @@ def replan_problems(turn, events, now):
 
     A plan must come back with a reasoning that names the review that drives the
     period (AMEXIO, the 14th) and says what slips; no block may break a rule of
-    build_plan_proposals (Sunday, overlaps, 09:30, 16:00 on a shift day, 20:00,
+    build_plan_proposals (Sunday, overlaps, 10:00, 16:00 on a shift day, 20:00,
     7 hours) or start before now.
     """
     from plan_message import plan_reasoning

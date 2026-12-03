@@ -208,7 +208,7 @@ def test_every_rule_is_flagged_never_silently_accepted():
     ]}
     made = {p.title: p.warnings for p in build_plan_proposals(plan, [_LESSON, _SHIFT], _ids())}
     assert any("Applied GenAI" in w for w in made["Su una lezione"])
-    assert made["Troppo presto"] == ["inizia prima delle 09:30"]
+    assert made["Troppo presto"] == ["inizia prima delle 10:00"]
     assert made["Dopo le 16 in giorno di turno"] == ["finisce dopo le 16:00 (giorno di turno)"]
     assert made["Tardi"] == ["finisce dopo le 20:00"]
     assert "è di domenica" in made["Domenica"]
@@ -220,7 +220,7 @@ def test_blocks_of_the_same_plan_cannot_overlap_and_a_day_over_seven_hours_is_fl
     first, second = build_plan_proposals(overlap, [], _ids())
     assert first.warnings == ["si sovrappone al blocco «B» del piano"]
     assert second.warnings == ["si sovrappone al blocco «A» del piano"]
-    long_day = {"blocks": [_block("M", "2026-12-03T09:30", "2026-12-03T13:30"),
+    long_day = {"blocks": [_block("M", "2026-12-03T10:00", "2026-12-03T14:00"),
                            _block("P", "2026-12-03T14:00", "2026-12-03T17:30")]}  # 7.5 hours
     assert all("supera le 7 ore" in p.warnings[-1] for p in build_plan_proposals(long_day, [], _ids()))
 
@@ -238,15 +238,15 @@ def test_a_broken_plan_is_refused(plan, message):
         build_plan_proposals(plan, [], _ids())
 
 
-# --- D2-082: a plan block before 09:30 starts at 09:30 when it can -----------------------
+# --- D2-082: a plan block before the day start (10:00 since 3 Dec) starts then when it can -----------------------
 
 
-def test_a_long_block_before_0930_is_cut_to_start_at_0930_without_a_warning():
+def test_a_long_block_before_the_day_start_is_cut_to_start_then_without_a_warning():
     from propose import build_plan_proposals
 
     made = build_plan_proposals({"blocks": [{"title": "G01", "start": "2026-12-04T09:00", "end": "2026-12-04T12:00"}]},
                                 [], lambda: "b1")
-    assert f"{made[0].start:%H:%M}–{made[0].end:%H:%M}" == "09:30–12:00" and made[0].warnings == []
+    assert f"{made[0].start:%H:%M}–{made[0].end:%H:%M}" == "10:00–12:00" and made[0].warnings == []
 
 
 def test_a_block_too_short_to_cut_keeps_its_time_and_the_warning():
@@ -254,4 +254,4 @@ def test_a_block_too_short_to_cut_keeps_its_time_and_the_warning():
 
     made = build_plan_proposals({"blocks": [{"title": "Mail", "start": "2026-12-04T09:00", "end": "2026-12-04T09:45"}]},
                                 [], lambda: "b1")
-    assert f"{made[0].start:%H:%M}" == "09:00" and made[0].warnings == ["inizia prima delle 09:30"]
+    assert f"{made[0].start:%H:%M}" == "09:00" and made[0].warnings == ["inizia prima delle 10:00"]

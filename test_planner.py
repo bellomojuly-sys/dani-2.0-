@@ -39,25 +39,25 @@ def test_empty_day_is_one_slot_from_day_start_to_the_evening():
     assert free_slots(MONDAY, []) == [(start, _at(MONDAY, END_HOUR))]
 
 
-def test_no_slot_begins_before_half_past_nine():
+def test_no_slot_begins_before_ten():
     # Even with an empty calendar (no routine or gym events), the morning is
-    # taken by the routine: the first possible block starts at 09:30.
+    # taken by the routine: the first possible block starts at 10:00 (her 3 Dec).
     plan = plan_study_blocks([_task("a", 60)], [], [MONDAY])
-    assert plan["blocks"][0].start == _at(MONDAY, 9, 30)
+    assert plan["blocks"][0].start == _at(MONDAY, 10)
 
 
 def test_a_shift_day_has_no_slot_after_sixteen():
     shift = _event(MONDAY, 17, 23, title="turno", calendar="lavoro")
     slots = free_slots(MONDAY, [shift])
-    assert slots == [(_at(MONDAY, 9, 30), _at(MONDAY, SHIFT_END_HOUR))]
+    assert slots == [(_at(MONDAY, 10), _at(MONDAY, SHIFT_END_HOUR))]
 
 
 def test_the_shift_cuts_the_day_even_when_it_starts_after_the_window():
-    # 6 hours fit between 09:30 and 16:00; 7 would spill past 16:00 and must not.
+    # 6 hours fit between 10:00 and 16:00; 7 would spill past 16:00 and must not.
     shift = _event(MONDAY, 17, 23, title="turno", calendar="Lavoro")  # case-insensitive
     plan = plan_study_blocks([_task("a", 6 * 60), _task("b", 7 * 60)], [shift], [MONDAY])
     assert [block.task_id for block in plan["blocks"]] == ["a"]
-    assert plan["blocks"][0].end == _at(MONDAY, 15, 30)
+    assert plan["blocks"][0].end == _at(MONDAY, 16)
     assert [task.id for task in plan["unplaced"]] == ["b"]
 
 
@@ -80,7 +80,7 @@ def test_sunday_has_no_free_slots():
 
 def test_a_timed_event_splits_the_day_in_two_slots():
     slots = free_slots(MONDAY, [_event(MONDAY, 12, 13)])
-    assert slots == [(_at(MONDAY, 9, 30), _at(MONDAY, 12)), (_at(MONDAY, 13), _at(MONDAY, 20))]
+    assert slots == [(_at(MONDAY, 10), _at(MONDAY, 12)), (_at(MONDAY, 13), _at(MONDAY, 20))]
 
 
 def test_an_all_day_event_does_not_block_time():
@@ -89,7 +89,7 @@ def test_an_all_day_event_does_not_block_time():
 
 def test_events_outside_the_window_are_ignored_and_edges_are_clipped():
     slots = free_slots(MONDAY, [_event(MONDAY, 6, 8), _event(MONDAY, 19, 23)])
-    assert slots == [(_at(MONDAY, 9, 30), _at(MONDAY, 19))]
+    assert slots == [(_at(MONDAY, 10), _at(MONDAY, 19))]
 
 
 def test_a_gap_shorter_than_the_minimum_block_is_not_offered():
@@ -230,7 +230,7 @@ def test_in_a_lesson_only_university_tasks_and_one_hour_stays_free():
     betsy = Task(id="g02", title="Betsy · G02", status="Not Started", area="University")
     plan = plan_week([betsy], [lesson], date(2026, 12, 6), budgets=(("Betsy", 2),), keep_working=False)
     first = plan["blocks"][0]
-    assert (first.start.hour, first.start.minute, first.end.hour, first.end.minute) == (9, 30, 11, 0)  # 12:00 minus 1 h
+    assert (first.start.hour, first.start.minute, first.end.hour, first.end.minute) == (10, 0, 11, 0)  # 12:00 minus 1 h
     python = Task(id="py", title="Python · Essentials 2", status="Not Started", area="Carriera / ICT")
     plan = plan_week([python], [lesson], date(2026, 12, 6), budgets=(("Competenze", 1),), keep_working=False)
     assert [(b.start.hour, b.start.minute) for b in plan["blocks"]] == [(12, 0)]  # never during the lesson

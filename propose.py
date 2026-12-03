@@ -381,7 +381,7 @@ class PlanBlockRequest(BaseModel):
 
 def day_rule_warnings(start, end, day_events):
     """Her day rules (the same constants as planner.py) as warnings, not refusals:
-    before 09:30, after 16:00 on a shift day, after 20:00."""
+    before DAY_START (10:00), after 16:00 on a shift day, after 20:00."""
     warnings = []
     if start.time() < DAY_START:
         warnings.append(f"inizia prima delle {DAY_START:%H:%M}")
@@ -397,8 +397,8 @@ MIN_AFTER_START = timedelta(minutes=30)
 
 def _from_day_start(start, end):
     """D2-082: the model kept starting blocks at 09:00 or 09:15, while her day starts at
-    09:30 (gym and commute end then). A block that starts earlier and still has at
-    least 30 minutes after 09:30 is cut to start at 09:30; a shorter one keeps its
+    DAY_START (10:00 since her 3 Dec). A block that starts earlier and still has at
+    least 30 minutes after DAY_START is cut to start then; a shorter one keeps its
     time and gets the usual warning."""
     day_start = start.replace(hour=DAY_START.hour, minute=DAY_START.minute, second=0, microsecond=0)
     if start < day_start and end - day_start >= MIN_AFTER_START:

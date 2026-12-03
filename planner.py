@@ -6,7 +6,8 @@ and explained line by line. The rules it applies are Giulia's, written as
 constants at the top so they are visible and changeable in one place:
 
   - no study on Sunday;
-  - study starts at DAY_START (9:30): the morning routine, the gym and the
+  - study starts at DAY_START (10:00, her 3 Dec: "difficilmente riesco ad
+    iniziare prima delle 10"): the morning routine, the gym and the
     commute end around then, whether or not they are in the calendar;
   - study ends at END_HOUR (20:00) — but at SHIFT_END_HOUR (16:00) on a day
     with a restaurant shift (an event in a work calendar, see WORK_CALENDAR_WORDS),
@@ -27,7 +28,7 @@ from pydantic import BaseModel
 from models import AMSTERDAM
 from week_review import covers
 
-DAY_START = time(9, 30)
+DAY_START = time(10, 0)
 END_HOUR = 20
 SHIFT_END_HOUR = 16
 # A day is a shift day when any of its events is in a calendar whose name
