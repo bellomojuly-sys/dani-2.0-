@@ -153,10 +153,10 @@ def delete_event(token, calendar_id, event_id, http=send):
     return True
 
 
-def create_event(token, calendar_id, title, start, end, http=send):
+def create_event(token, calendar_id, title, start, end, description="", http=send):
     """Create one timed event (a study block Giulia accepted), silently.
 
-    Only title, start and end are sent. ``sendUpdates=none``: nobody gets an
+    Only title, start, end and (D2-119) a description are sent. ``sendUpdates=none``: nobody gets an
     e-mail. Read-back: the answer must carry an id and exactly the times we
     asked for; anything else raises. Returns the new event's id.
     """
@@ -169,6 +169,8 @@ def create_event(token, calendar_id, title, start, end, http=send):
         "start": {"dateTime": start.isoformat(), "timeZone": "Europe/Amsterdam"},
         "end": {"dateTime": end.isoformat(), "timeZone": "Europe/Amsterdam"},
     }
+    if description.strip():
+        body["description"] = description.strip()
     answer = http("POST", _events_url(calendar_id) + "?sendUpdates=none", token, body)
     try:
         created_id = answer["id"]
@@ -178,6 +180,8 @@ def create_event(token, calendar_id, title, start, end, http=send):
         raise RuntimeError("Google Calendar did not send the created event back") from None
     if (got_start, got_end) != (start, end):
         raise RuntimeError("Google Calendar did not confirm the event's time")
+    if answer.get("description", "") != body.get("description", ""):
+        raise RuntimeError("Google Calendar did not confirm the event's description")
     return created_id
 
 

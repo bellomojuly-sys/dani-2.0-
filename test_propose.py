@@ -255,3 +255,14 @@ def test_a_block_too_short_to_cut_keeps_its_time_and_the_warning():
     made = build_plan_proposals({"blocks": [{"title": "Mail", "start": "2026-12-04T09:00", "end": "2026-12-04T09:45"}]},
                                 [], lambda: "b1")
     assert f"{made[0].start:%H:%M}" == "09:00" and made[0].warnings == ["inizia prima delle 10:00"]
+
+
+
+# --- D2-119: the block's description --------------------------------------------
+
+def test_the_description_names_the_codes_the_step_and_the_goal():
+    from models import Task
+    from propose import block_description
+    task = Task(id="a", title="AMEXIO · BE-17b case study", status="Not Started", goal="case study consegnato")
+    assert block_description(task, "Build: slide") == "ID: BE-17b\nFase: Build: slide\nFatto quando: case study consegnato"
+    assert block_description(Task(id="b", title="Meal prep", status="Not Started")) == ""

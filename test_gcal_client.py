@@ -178,6 +178,17 @@ def test_create_event_sends_only_title_and_times_and_reads_back():
                     "end": {"dateTime": "2026-11-12T11:00:00+01:00", "timeZone": "Europe/Amsterdam"}}
 
 
+def test_create_event_sends_the_description_and_reads_it_back():
+    """D2-119: the block's ID and definition of done go in the description."""
+    answer = {"id": "blk-1", "start": {"dateTime": "2026-11-12T10:00:00+01:00"},
+              "end": {"dateTime": "2026-11-12T11:00:00+01:00"}, "description": "ID: G02"}
+    http = Fake(answer)
+    assert create_event("tok", "cal-s", "Betsy", at(12, 10), at(12, 11), " ID: G02 ", http=http) == "blk-1"
+    assert http.calls[0][2]["description"] == "ID: G02"
+    with pytest.raises(RuntimeError, match="did not confirm the event's description"):
+        create_event("tok", "cal-s", "Betsy", at(12, 10), at(12, 11), "ID: G03", http=Fake(answer))
+
+
 def test_create_event_refuses_bad_input_before_any_request():
     http = Fake()
     with pytest.raises(ValueError, match="end must be after the start"):

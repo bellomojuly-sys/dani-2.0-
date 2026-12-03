@@ -212,7 +212,7 @@ async function acceptBlock(block) {
     return;
   }
   try {
-    const answer = await api("/api/block", { method: "POST", json: { task_id: block.task_id, start: block.start, end: block.end } });
+    const answer = await api("/api/block", { method: "POST", json: { task_id: block.task_id, start: block.start, end: block.end, step: block.step } });
     addMessage("assistant", answer.reply);
     addBlockProposal(answer.proposal);
   } catch (failure) {

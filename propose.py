@@ -31,6 +31,7 @@ from typing import Optional
 from pydantic import BaseModel, Field, ValidationError
 
 from models import AMSTERDAM
+from week_review import codes
 
 SUNDAY = 6
 
@@ -148,6 +149,7 @@ class BlockRequest(BaseModel):
     task_id: str
     start: datetime
     end: Optional[datetime] = None
+    step: Optional[str] = None  # the sub-phase of the planner block (D2-123)
 
 
 class BlockProposal(BaseModel):
@@ -162,6 +164,26 @@ class BlockProposal(BaseModel):
     end: datetime
     why: str = ""
     warnings: list[str] = []
+    description: str = ""  # D2-119: what goes in the event's description
+
+
+STEP_IN_TITLE = 60  # as planner._block_title
+
+
+def block_description(task, step=None):
+    """The event's description (D2-119, her planner rules: "blocchi con l'ID
+    della roadmap e la definition of done nella descrizione"). The task's
+    codes (G02, BE-17b, D2-103), the sub-phase, and the goal written on its
+    Notion page; "" when there is none of them."""
+    lines = []
+    found = sorted(codes(task.title))
+    if found:
+        lines.append("ID: " + ", ".join(found))
+    if step:
+        lines.append(f"Fase: {step}")
+    if task.goal:
+        lines.append(f"Fatto quando: {task.goal}")
+    return "\n".join(lines)
 
 
 def build_block_proposal(arguments, tasks, events, proposal_id, default_minutes=60):
@@ -184,13 +206,17 @@ def build_block_proposal(arguments, tasks, events, proposal_id, default_minutes=
     end = _amsterdam(wanted.end) if wanted.end else start + timedelta(minutes=minutes)
     if end <= start:
         raise ValueError("la fine deve essere dopo l'inizio")
+    step = (wanted.step or "").strip() or None
+    if step and step not in [item.text for item in task.steps]:
+        raise ValueError(f"il task non ha la fase {step!r}")
     return BlockProposal(
         id=proposal_id,
         task_id=task.id,
-        title=task.title,
+        title=f"{task.title} — {step[:STEP_IN_TITLE]}" if step else task.title,
         start=start,
         end=end,
         warnings=_clashes(start, end, events),
+        description=block_description(task, step),
     )
 
 

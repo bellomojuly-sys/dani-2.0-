@@ -387,7 +387,7 @@ def test_a_failed_write_keeps_only_the_blocks_not_created_yet(tmp_path):
 
     created = []
 
-    def create(title, start, end):
+    def create(title, start, end, description=""):
         if title == "B" and len(created) == 1:
             raise RuntimeError("Google down")
         created.append(title)

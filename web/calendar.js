@@ -476,7 +476,7 @@ async function previewMove(item, start, end) {
   let answer;
   try {
     answer = item.kind === "block"
-      ? await api("/api/block", { method: "POST", json: { task_id: item.data.task_id, start, end } })
+      ? await api("/api/block", { method: "POST", json: { task_id: item.data.task_id, start, end, step: item.data.step } })
       : await api("/api/move", { method: "POST", json: { key: item.data.key, start, end } });
   } catch (failure) {
     toast(`Non spostato: ${failure.message}`, { bad: true, ms: 6000 });

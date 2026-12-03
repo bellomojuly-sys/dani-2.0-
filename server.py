@@ -149,6 +149,7 @@ class BlockBody(BaseModel):
     task_id: str = Field(min_length=1)
     start: datetime
     end: datetime | None = None
+    step: str | None = None  # the planner block's sub-phase (D2-123), for its title and description
 
 
 class TaskBody(BaseModel):
@@ -195,7 +196,7 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
     chat_client / voice_client are OpenAI-style clients or None (= not set up);
     pin, when set, must come in the X-Dani-Pin header of every /api request;
     delete_event(event), move_event(event, start, end) and
-    create_block(title, start, end) -> event id perform the Google Calendar
+    create_block(title, start, end, description) -> event id perform the Google Calendar
     writes, or are None while the calendar is read-only (create_block writes
     in the study calendar); create_task(title, area, deadline,
     duration_minutes) -> Task creates one Notion task (D2-055), or is None
@@ -922,7 +923,7 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
             while proposal.blocks:
                 block = proposal.blocks[0]
                 try:
-                    created.append(create_block(block.title, block.start, block.end))
+                    created.append(create_block(block.title, block.start, block.end, ""))
                 except (RuntimeError, ValueError) as failure:
                     live.refresh("calendar")
                     raise HTTPException(status_code=502, detail=f"creati {len(created)} blocchi su {total}: {failure}")
@@ -952,7 +953,7 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
                 del proposals[body.id]
                 raise HTTPException(status_code=409, detail="il task non è più fra quelli aperti: richiedi il blocco di nuovo")
             try:
-                created = create_block(proposal.title, proposal.start, proposal.end)
+                created = create_block(proposal.title, proposal.start, proposal.end, proposal.description)
             except (RuntimeError, ValueError) as failure:
                 raise HTTPException(status_code=502, detail=str(failure))
             del proposals[body.id]  # confirming twice changes nothing more
@@ -1496,7 +1497,8 @@ if __name__ == "__main__":  # pragma: no cover
             # Accepted planner blocks are created in the study calendar only.
             study_id = next((cid for cid, name in through_api.items() if name.casefold() == "studio"), None)
             if study_id:
-                create_block = lambda title, start, end: gcal_client.create_event(token(), study_id, title, start, end)
+                create_block = lambda title, start, end, description: gcal_client.create_event(
+                    token(), study_id, title, start, end, description)
 
     prioritize = lambda tasks, today, context: ask_priority(priority_client, tasks, today, context)[0]
     live = Live(fetch_tasks, fetch_events, prioritize, clock, fetch_recent_done, fetch_done_times, fetch_steps)

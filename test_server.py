@@ -250,6 +250,7 @@ class CalendarRig:
         ]
         self.tasks = list(tasks or [])
         self.deleted, self.moved, self.created, self.created_tasks, self.fail = [], [], [], [], fail
+        self.descriptions = []
         self.path = str(tmp_path / "settings.json")
         self.live = Live(lambda: list(self.tasks), lambda start, end: list(self.calendar),
                          lambda tasks, today, context: {"ok": False, "reason": "none", "priority": None}, clock=lambda: NOW)
@@ -271,9 +272,10 @@ class CalendarRig:
         self.moved.append((event.api_id, start, end))
         self.calendar = [e.model_copy(update={"start": start, "end": end}) if e.api_id == event.api_id else e for e in self.calendar]
 
-    def _create(self, title, start, end):
+    def _create(self, title, start, end, description=""):
         if self.fail:
             raise self.fail
+        self.descriptions.append(description)
         api_id = f"blk-{len(self.created) + 1}"
         self.created.append((title, start, end))
         self.calendar.append(Event(calendar="studio", title=title, uid=api_id, api_id=api_id, calendar_id="c-s", start=start, end=end))
@@ -404,8 +406,25 @@ def test_accepting_a_block_changes_nothing_until_confirmed_and_confirming_twice_
     done = rig.http.post("/api/confirm", json={"id": answer["proposal"]["id"]})
     assert done.json() == {"ok": True, "title": "Studio AI", "read_back": True}
     assert rig.created == [("Studio AI", at(12, 10), at(12, 11))]
+    assert rig.descriptions == [""]  # no code, no step, no goal: no description (D2-119)
     assert rig.http.post("/api/confirm", json={"id": answer["proposal"]["id"]}).status_code == 404
     assert len(rig.created) == 1
+
+
+def test_a_block_of_a_sub_phase_carries_its_id_step_and_definition_of_done(tmp_path):
+    """D2-119, her planner rules: the block in the study calendar has the
+    roadmap ID and the definition of done in its description."""
+    from models import Step
+    g02 = Task(id="g02", title="Betsy · G02 MCP + RAG", status="Not Started", duration_minutes=720,
+               steps=[Step(text="Build: piccolo server MCP")], goal="un server MCP con due tool, test verdi")
+    rig = CalendarRig(tmp_path, tasks=[g02])
+    asked = {"task_id": "g02", "start": "2026-11-12T10:00", "end": "2026-11-12T11:12", "step": "Build: piccolo server MCP"}
+    proposal = rig.http.post("/api/block", json=asked).json()["proposal"]
+    assert proposal["title"] == "Betsy · G02 MCP + RAG — Build: piccolo server MCP"
+    assert rig.http.post("/api/confirm", json={"id": proposal["id"]}).status_code == 200
+    assert rig.descriptions == ["ID: G02\nFase: Build: piccolo server MCP\nFatto quando: un server MCP con due tool, test verdi"]
+    unknown = rig.http.post("/api/block", json={**asked, "step": "Studio: altro"})
+    assert unknown.status_code == 422 and "non ha la fase" in unknown.json()["detail"]
 
 
 def test_a_block_moved_onto_a_shift_is_flagged_before_her_yes(tmp_path):
@@ -606,7 +625,7 @@ def test_a_plan_from_the_chat_is_checked_on_the_whole_period_and_written_only_af
         {"title": "Lettura", "start": "2026-12-02T15:30", "end": "2026-12-02T16:30"}]})
     chat = ScriptedChat([("Ecco dicembre.", [("propose_plan", plan)])])
     app = create_app(rig.live, rig.done.append, chat, None, None, rig.path, web_dir=None,
-                     create_block=lambda title, start, end: created.append(title) or "new-id")
+                     create_block=lambda title, start, end, description: created.append(title) or "new-id")
     http = TestClient(app)
     body = http.post("/api/chat", json={"message": "pianifica i primi di dicembre", "history": []}).json()
     assert (datetime(2026, 12, 1).date(), datetime(2026, 12, 3).date()) in asked  # the whole period, end included
@@ -634,7 +653,7 @@ def test_a_broken_plan_from_the_model_writes_nothing(tmp_path):
     created = []
     chat = ScriptedChat([("", [("propose_plan", '{"blocks": []}')])])
     app = create_app(rig.live, rig.done.append, chat, None, None, rig.path, web_dir=None,
-                     create_block=lambda title, start, end: created.append(title) or "x")
+                     create_block=lambda title, start, end, description: created.append(title) or "x")
     body = TestClient(app).post("/api/chat", json={"message": "pianifica", "history": []}).json()
     assert body["reply"].startswith("Non posso proporre questo piano") and "plan" not in body
     assert created == []
@@ -648,7 +667,7 @@ def test_a_plan_without_a_reason_is_refused_and_writes_nothing(tmp_path):
     plan = json.dumps({"blocks": [{"title": "A", "start": "2026-12-01T10:00", "end": "2026-12-01T11:00"}]})
     chat = ScriptedChat([("", [("propose_plan", plan)])])
     app = create_app(rig.live, rig.done.append, chat, None, None, rig.path, web_dir=None,
-                     create_block=lambda title, start, end: created.append(title) or "x")
+                     create_block=lambda title, start, end, description: created.append(title) or "x")
     body = TestClient(app).post("/api/chat", json={"message": "pianifica", "history": []}).json()
     assert body["reply"] == "Non posso proporre questo piano: il piano non spiega il perché (manca il ragionamento)."
     assert "plan" not in body and created == []
@@ -1219,7 +1238,7 @@ def _review_rig(tmp_path, rounds, telegram=None, g00_closed=False):
         calendar.remove(event)
 
     app = create_app(live, mark, chat, None, None, str(tmp_path / "s.json"), web_dir=None, telegram=telegram,
-                     set_status=lambda *a: True, create_block=lambda title, start, end: created.append(title) or "id",
+                     set_status=lambda *a: True, create_block=lambda title, start, end, description: created.append(title) or "id",
                      delete_event=delete)
     return TestClient(app), app, chat, created, deleted
 
