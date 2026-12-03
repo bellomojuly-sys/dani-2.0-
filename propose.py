@@ -25,6 +25,7 @@ Flagged (the proposal is made, with a warning she sees before confirming):
   - a new task whose deadline is already past.
 """
 
+import re
 from datetime import date, datetime, timedelta
 from typing import Optional
 
@@ -250,6 +251,28 @@ class TaskRequest(BaseModel):
     area: Optional[str] = None
     deadline: Optional[date] = None
     duration_minutes: Optional[int] = None
+
+
+class ParkProposal(BaseModel):
+    """An idea for her Parcheggio idee (D2-120), waiting for her Confirm.
+    It never reaches the calendar or the Tasks database."""
+
+    kind: str = "park"
+    id: str
+    title: str
+    warnings: list[str] = []
+
+
+PARK_COMMAND = re.compile(r"^\s*parcheggia\b\s*:?\s*(.+)$", re.IGNORECASE | re.DOTALL)
+
+
+def parked_idea(message):
+    """The idea in "parcheggia: X" (her quick command), or None for any other message."""
+    found = PARK_COMMAND.match(message or "")
+    if not found:
+        return None
+    idea = " ".join(found[1].split())
+    return idea or None
 
 
 class TaskProposal(BaseModel):

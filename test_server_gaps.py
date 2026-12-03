@@ -433,3 +433,42 @@ def test_without_gmail_the_home_says_it_is_not_connected(tmp_path):
     _, http = app_with(tmp_path)
     assert http.get("/api/state").json()["mail"] == {"on": False, "messages": []}
     assert http.post("/api/refresh", json={"source": "gmail"}).status_code == 409
+
+
+# --- D2-120: "parcheggia: X" -------------------------------------------------------
+
+def test_parcheggia_is_a_preview_then_her_yes_parks_the_idea_once(tmp_path):
+    parked = []
+    chat = FakeChat("the model is not asked")
+    rig, http = app_with(tmp_path, chat=chat, park_idea=lambda idea: parked.append(idea) or "page-1",
+                         create_block=lambda *a: "never", create_task=lambda *a: "never")
+    answer = http.post("/api/chat", json={"message": "Parcheggia:  imparare  il violino ", "history": []}).json()
+    assert answer["proposal"]["kind"] == "park" and answer["proposal"]["title"] == "imparare il violino"
+    assert "non va in calendario né fra i task" in answer["reply"]
+    assert parked == []  # nothing written before her yes
+    done = http.post("/api/confirm", json={"id": answer["proposal"]["id"]}).json()
+    assert done["ok"] and parked == ["imparare il violino"]
+    assert http.post("/api/confirm", json={"id": answer["proposal"]["id"]}).status_code == 404
+    assert parked == ["imparare il violino"]
+
+
+def test_a_failed_park_is_said_and_other_messages_go_to_the_model(tmp_path):
+    def broken(idea):
+        raise RuntimeError("Notion did not confirm the parked idea")
+
+    _, http = app_with(tmp_path, chat=FakeChat("Ciao July."), park_idea=broken)
+    proposal = http.post("/api/chat", json={"message": "parcheggia: un podcast", "history": []}).json()["proposal"]
+    failed = http.post("/api/confirm", json={"id": proposal["id"]})
+    assert failed.status_code == 502 and "did not confirm" in failed.json()["detail"]
+    other = http.post("/api/chat", json={"message": "parcheggiare la macchina dove?", "history": []}).json()
+    assert other["reply"] == "Ciao July." and "proposal" not in other
+
+
+def test_parcheggia_on_telegram_has_conferma_and_parks_on_the_button(tmp_path):
+    parked, tg = [], FakeTelegram()
+    _, http = app_with(tmp_path, chat=FakeChat("x"), telegram=tg, park_idea=lambda idea: parked.append(idea))
+    _post(http, {"message": {"chat": {"id": 42}, "text": "parcheggia: corso di ceramica"}})
+    card, buttons = tg.sent[-1]
+    assert card == "corso di ceramica" and buttons[0][0] == "Conferma"
+    _post(http, {"callback_query": {"id": "q", "data": buttons[0][1], "message": {"chat": {"id": 42}}}})
+    assert parked == ["corso di ceramica"] and tg.sent[-1][0].startswith("Parcheggiata in Parcheggio idee")

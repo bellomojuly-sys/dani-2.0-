@@ -42,6 +42,8 @@ from propose import (
     PROPOSE_TASK_SCHEMA,
     BlockProposal,
     TaskProposal,
+    ParkProposal,
+    parked_idea,
     build_block_proposal,
     PROPOSE_PLAN_SCHEMA,
     build_plan_proposals,
@@ -189,7 +191,7 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
                create_block=None, create_task=None, read_tools=None, usage_log=None, life=None,
                week_focus=None, send_note=None, character=None, mood_log=None, telegram=None,
                caller=None, memory=None, mail=None, fitbit=None, set_status=None,
-               competences_path=None, set_actual_time=None):
+               competences_path=None, set_actual_time=None, park_idea=None):
     """Build the app. mark_done(task_id) performs the Notion write;
     set_status(task_id, status) puts a task back (D2-079: with it, the chat may
     mark tasks Done from her words, and "Annulla" undoes it);
@@ -535,6 +537,14 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
     def chat_answer(body: ChatBody, old_blocks=()):
         """One chat turn. ``old_blocks`` (D2-080) are study blocks the week review
         found old: a plan may take their time, and its Conferma tutto removes them."""
+        idea = parked_idea(body.message) if park_idea is not None else None
+        if idea:
+            # D2-120, her quick command: "parcheggia: X" goes to Parcheggio idee, never to
+            # the calendar or Tasks. Code, not the model: only a preview until her yes.
+            proposal = ParkProposal(id=uuid.uuid4().hex[:8], title=idea)
+            proposals[proposal.id] = proposal
+            return {"reply": f"Parcheggio «{idea}» in Parcheggio idee: non va in calendario né fra i task. Confermi?",
+                    "proposal": proposal.model_dump(mode="json")}
         if chat_client is None:
             raise HTTPException(status_code=503, detail="chat non configurata: manca DEEPSEEK_API_KEY")
         current = settings()
@@ -880,6 +890,14 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
         proposal = proposals.get(body.id)
         if proposal is None:
             raise HTTPException(status_code=404, detail="proposta non trovata (già confermata o rifiutata)")
+        if isinstance(proposal, ParkProposal):
+            try:
+                park_idea(proposal.title)
+            except (RuntimeError, ValueError) as failure:
+                raise HTTPException(status_code=502, detail=str(failure))
+            del proposals[body.id]  # confirming twice changes nothing more
+            return {"ok": True, "title": proposal.title, "read_back": True,
+                    "message": f"Parcheggiata in Parcheggio idee: «{proposal.title}»."}
         if isinstance(proposal, TaskProposal):
             if create_task is None:  # pragma: no cover - defensive: no task preview exists without create_task
                 raise HTTPException(status_code=503, detail="Notion non è collegato per creare task")
@@ -1416,6 +1434,7 @@ if __name__ == "__main__":  # pragma: no cover
     from notion_client import mark_done as notion_mark_done
     from notion_client import set_actual_time as notion_set_actual_time
     from notion_client import set_status as notion_set_status
+    from notion_client import PARKING_DATABASE_ID, park_idea as notion_park_idea
     from notion_client import page_text, query_open_tasks, query_projects, query_recent_done, query_done_times, task_steps
     from notion_client import database_rows, search as search_notion_pages
     from notion_client import query_usage, save_usage
@@ -1453,6 +1472,7 @@ if __name__ == "__main__":  # pragma: no cover
         mark_done = lambda task_id: True  # demo: nothing is written to Notion
         set_status = lambda task_id, status: True
         set_actual_time = lambda task_id, minutes: True
+        park = lambda idea: "demo"  # demo: nothing is written to Notion
         settings_path = "data/demo-settings.json"
     else:
         env = load_settings()
@@ -1468,6 +1488,8 @@ if __name__ == "__main__":  # pragma: no cover
         mark_done = lambda task_id: notion_mark_done(env["notion_token"], task_id)
         set_status = lambda task_id, status: notion_set_status(env["notion_token"], task_id, status)
         set_actual_time = lambda task_id, minutes: notion_set_actual_time(env["notion_token"], task_id, minutes)
+        parking_id = os.environ.get("NOTION_PARKING_DB_ID") or PARKING_DATABASE_ID
+        park = lambda idea: notion_park_idea(env["notion_token"], parking_id, idea)
         create_task = lambda title, area, deadline, duration: notion_create_task(
             env["notion_token"], env["notion_database_id"], title,
             area=area, deadline=deadline, duration_minutes=duration)
@@ -1698,7 +1720,7 @@ if __name__ == "__main__":  # pragma: no cover
                      create_task=create_task, read_tools=read_tools, usage_log=usage_log, life=life,
                      week_focus=week_focus, send_note=send_note, character=character, mood_log=mood_log,
                      telegram=telegram, caller=caller, memory=memory, mail=mail, fitbit=fitbit,
-                     set_status=set_status, set_actual_time=set_actual_time)
+                     set_status=set_status, set_actual_time=set_actual_time, park_idea=park)
     # Started after the app exists: after_refresh uses app.state.tick.
     threading.Thread(target=refresh_forever, args=(live, settings_path), kwargs={"after": after_refresh}, daemon=True).start()
     print(f"Dani dashboard on http://{host}:{port}" + (" (demo data)" if demo else ""))

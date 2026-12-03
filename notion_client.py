@@ -594,3 +594,28 @@ def database_rows(token, database_id, http=post_json, limit=MAX_ROWS):
         lines.append(title + (" — " + "; ".join(details) if details else ""))
     return lines
 
+
+
+# --- D2-120: "parcheggia: X" ------------------------------------------------------
+
+# Her "Parcheggio idee" database (Home): ideas parked until the active work is
+# in order. Not a secret; NOTION_PARKING_DB_ID overrides it.
+PARKING_DATABASE_ID = "b71b60c5-0204-4202-85bc-017a340675e2"
+
+
+def park_idea(token, database_id, idea, http=post_json):
+    """Create one page in Parcheggio idee: Idea = ``idea``, Stato = Parcheggiata.
+
+    Read-back: Notion's answer must carry the page id and the same title,
+    otherwise RuntimeError. Returns the page id."""
+    idea = " ".join((idea or "").split())
+    if not idea:
+        raise ValueError("an idea needs a text")
+    body = {"parent": {"database_id": database_id},
+            "properties": {"Idea": {"title": [{"text": {"content": idea}}]},
+                           "Stato": {"status": {"name": "Parcheggiata"}}}}
+    answer = http(f"{API}/pages", _headers(token), body)
+    said = _plain_text(((answer.get("properties") or {}).get("Idea") or {}).get("title"))
+    if not answer.get("id") or said != idea:
+        raise RuntimeError(f"Notion did not confirm the parked idea (it says {said!r})")
+    return answer["id"]

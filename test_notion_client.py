@@ -586,3 +586,30 @@ def test_task_steps_reads_the_to_dos_in_order_and_the_goal():
                   {"text": "Build: piccolo server MCP", "done": False}],
         "goal": "MCP e permessi; retrieval con citazioni."}
     assert seen == ["https://api.notion.com/v1/blocks/page-1/children?page_size=100"]
+
+
+# --- D2-120 ----------------------------------------------------------------------
+
+def test_park_idea_creates_a_parked_page_and_reads_it_back():
+    from notion_client import park_idea
+
+    sent = []
+
+    def http(url, headers, body):
+        sent.append((url, body))
+        return {"id": "p-1", "properties": {"Idea": {"title": [{"plain_text": "un podcast"}]}}}
+
+    assert park_idea("tok", "db-park", "  un   podcast ", http=http) == "p-1"
+    assert sent == [("https://api.notion.com/v1/pages",
+                     {"parent": {"database_id": "db-park"},
+                      "properties": {"Idea": {"title": [{"text": {"content": "un podcast"}}]},
+                                     "Stato": {"status": {"name": "Parcheggiata"}}}})]
+
+
+def test_park_idea_refuses_an_empty_idea_and_an_unconfirmed_page():
+    from notion_client import park_idea
+
+    with pytest.raises(ValueError, match="needs a text"):
+        park_idea("tok", "db", "   ", http=lambda *a: {})
+    with pytest.raises(RuntimeError, match="did not confirm"):
+        park_idea("tok", "db", "un podcast", http=lambda *a: {"id": "p", "properties": {}})
