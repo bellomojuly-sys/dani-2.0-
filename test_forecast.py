@@ -34,7 +34,7 @@ def test_earliest_deadline_first_accumulates_the_work():
 
 def test_too_much_work_is_at_risk_with_the_hours_missing_and_guesses_are_said():
     tasks = [task("Grande", date(2026, 11, 30), 600), task("Senza stima", date(2026, 11, 30))]
-    row = forecast(tasks, [], MONDAY)[0]
+    row = forecast(tasks, [], MONDAY, real={date(2026, 11, 30)})[0]
     assert row["status"] == "a rischio" and row["missing_minutes"] == 600 + DEFAULT_MINUTES - 420
     assert row["guessed"] == 1
     line = describe([row])[0]
@@ -43,6 +43,25 @@ def test_too_much_work_is_at_risk_with_the_hours_missing_and_guesses_are_said():
 
 
 def test_a_past_deadline_is_overdue_and_no_dates_means_no_forecast():
-    rows = forecast([task("Vecchio", date(2026, 11, 20), 30)], [], MONDAY)
+    rows = forecast([task("Vecchio", date(2026, 11, 20), 30)], [], MONDAY, real={date(2026, 11, 20)})
     assert rows[0]["status"] == "scaduta" and describe(rows)[0].startswith("Scaduto il 2026-11-20")
     assert forecast([task("Senza data", None, 30)], [], MONDAY) == []
+
+
+# --- D2-116: only the portfolio reviews are real deadlines ----------------------------
+
+
+def test_a_soft_deadline_that_does_not_fit_moves_and_raises_no_alarm():
+    tasks = [task("Grande", date(2026, 11, 30), 600)]
+    row = forecast(tasks, [], MONDAY, real=set())[0]
+    assert row["status"] == "oltre" and row["missing_minutes"] == 600 - 420
+    assert at_risk([row]) == [] and "provvisoria" in describe([row])[0]
+    past = forecast([task("Vecchio", date(2026, 11, 20), 30)], [], MONDAY, real=set())
+    assert past[0]["status"] == "oltre" and describe(past)[0].startswith("Passata la data provvisoria del 2026-11-20")
+
+
+def test_the_portfolio_reviews_are_the_real_deadlines():
+    from forecast import PORTFOLIO_REVIEWS
+    assert PORTFOLIO_REVIEWS == (date(2026, 12, 18), date(2027, 1, 15))
+    row = forecast([task("G03", date(2026, 12, 18), 200 * 60)], [], MONDAY)[0]  # more than the free hours to 18 Dec
+    assert row["status"] == "a rischio" and "review del portfolio" in describe([row])[0]

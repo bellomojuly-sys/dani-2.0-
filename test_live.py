@@ -20,6 +20,14 @@ with open("fixtures/calendar.ics", "rb") as handle:
 NOW = datetime(2026, 11, 10, 13, 21, 5, tzinfo=AMSTERDAM)  # a Tuesday
 
 
+
+@pytest.fixture(autouse=True)
+def _no_weekly_anchors(monkeypatch):
+    """Rud's Tuesday (D2-116) is off here; its own tests pass the anchors."""
+    import planner
+    monkeypatch.setattr(planner, "WEEKLY_ANCHORS", ())
+
+
 def _events(start, end):
     return read_calendars(["fixture"], start, end, fetch=lambda url: ICS)
 

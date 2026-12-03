@@ -455,7 +455,7 @@ async function loadForecast() {
   const card = $("#forecast-card");
   card.hidden = !data.rows.length && !data.error;
   if (card.hidden) return;
-  const tone = { "in linea": "ok", "stretta": "warn", "a rischio": "bad", "scaduta": "bad" };
+  const tone = { "in linea": "ok", "stretta": "warn", "oltre": "warn", "a rischio": "bad", "scaduta": "bad" };
   $("#home-forecast").replaceChildren(...(data.error ? [h("p", { class: "muted" }, `Previsioni non disponibili: ${data.error}`)] : []),
     ...data.lines.map((line, n) => h("p", { class: "forecast " + (tone[data.rows[n].status] || "") }, line)));
 }

@@ -2,6 +2,7 @@
 Every rule (Sunday, window, daily cap, minimum block, all-day events) has a
 test that fails when the rule is removed."""
 
+import pytest
 from datetime import date, datetime
 
 from datetime import time
@@ -20,6 +21,14 @@ from planner import (
 
 MONDAY = date(2026, 11, 9)
 SUNDAY = date(2026, 11, 15)
+
+
+
+@pytest.fixture(autouse=True)
+def _no_weekly_anchors(monkeypatch):
+    """Rud's Tuesday (D2-116) is off here; its own tests pass the anchors."""
+    import planner
+    monkeypatch.setattr(planner, "WEEKLY_ANCHORS", ())
 
 
 def _at(day, hour, minute=0):
@@ -407,3 +416,31 @@ def test_inside_a_project_the_steps_follow_the_roadmap_order():
     ]
     plan = plan_week(tasks, [], date(2026, 12, 6), budgets=(("AMEXIO", 4),), keep_working=False)
     assert [b.task_id for b in plan["blocks"]] == ["case", "be17"]  # step 1, then step 3; no Ordine goes last
+
+
+# --- D2-116: Rud on Tuesday, Betsy ready before it -------------------------------------
+
+from planner import WEEKLY_ANCHORS as REAL_ANCHORS, anchor_events  # noqa: E402
+
+RUD = REAL_ANCHORS[0]
+
+
+def test_rud_is_on_tuesday_1330_to_1415_until_15_january():
+    tuesday, last, after = date(2026, 12, 8), date(2027, 1, 12), date(2027, 1, 19)
+    [rud] = anchor_events([NEXT_MONDAY, tuesday], (RUD,))
+    assert (rud.start, rud.end) == (_at(tuesday, 13, 30), _at(tuesday, 14, 15))
+    assert len(anchor_events([last], (RUD,))) == 1 and anchor_events([after], (RUD,)) == []
+
+
+def test_no_block_over_rud_and_betsy_goes_first_on_the_days_before():
+    tasks = [_task("py", title="Python · Essentials 2"), _task("g02", title="Betsy · G02")]
+    plan = plan_week(tasks, [], date(2026, 12, 6), budgets=(("Competenze", 2), ("Betsy", 2)),
+                     keep_working=False, anchors=(RUD,))
+    monday = [b.task_id for b in plan["blocks"] if b.start.date() == NEXT_MONDAY]
+    assert monday == ["g02", "py"]  # Betsy's turn first: Rud is tomorrow
+    without = plan_week(tasks, [], date(2026, 12, 6), budgets=(("Competenze", 2), ("Betsy", 2)),
+                        keep_working=False, anchors=())
+    assert [b.task_id for b in without["blocks"]][:2] == ["py", "g02"]  # the usual order
+    full = plan_week(tasks, [], date(2026, 12, 6), anchors=(RUD,))
+    tuesday_rud = (_at(date(2026, 12, 8), 13, 30), _at(date(2026, 12, 8), 14, 15))
+    assert not [b for b in full["blocks"] if b.start < tuesday_rud[1] and b.end > tuesday_rud[0]]

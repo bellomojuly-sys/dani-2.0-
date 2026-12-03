@@ -21,11 +21,11 @@ and each is placed whole in the first free slot that fits. A task that fits
 nowhere in the week stays in ``unplaced``: it is reported, never squeezed in.
 """
 
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 
 from pydantic import BaseModel
 
-from models import AMSTERDAM
+from models import AMSTERDAM, Event
 from week_review import covers
 
 DAY_START = time(10, 0)
@@ -149,6 +149,14 @@ PROJECT_WORDS = {
 PROJECT_BLOCK_MINUTES = 120
 MIN_PROJECT_BLOCK_MINUTES = 60
 SATURDAY = 5
+# Fixed weekly meetings that work is brought to (D2-116, her 3 Dec): "Rud ce
+# l'ho sempre il martedì, circa 13:30, alle 14:15 sono libera, fino al 15
+# gennaio" — there she brings Betsy's material. The time is busy, and on the
+# days before it (and that morning) Betsy takes the first turn of the day.
+WEEKLY_ANCHORS = (
+    {"title": "Rud · Betsy", "project": "Betsy", "weekday": 1,
+     "start": time(13, 30), "end": time(14, 15), "until": date(2027, 1, 15)},
+)
 LESSON_CALENDAR_WORDS = ("univ", "fontys")
 LESSON_MAX_MINUTES = 6 * 60
 LESSON_FREE_MINUTES = 60
@@ -165,6 +173,26 @@ def is_lesson(event):
     name = event.calendar.casefold()
     long = event.end - event.start > timedelta(minutes=LESSON_MAX_MINUTES)
     return any(word in name for word in LESSON_CALENDAR_WORDS) and not event.all_day and not long
+
+
+def anchor_events(days, anchors=WEEKLY_ANCHORS):
+    """The weekly anchors that fall on ``days``, as busy events."""
+    return [
+        Event(calendar="ancora", title=anchor["title"],
+              start=datetime.combine(day, anchor["start"], tzinfo=AMSTERDAM),
+              end=datetime.combine(day, anchor["end"], tzinfo=AMSTERDAM))
+        for day in days for anchor in anchors
+        if day.weekday() == anchor["weekday"] and day <= anchor["until"]
+    ]
+
+
+def _turns(budgets, day, anchors):
+    """The projects in the order they take turns on ``day``: a project with an
+    anchor later this week (or today) goes first, so its work is ready."""
+    ahead = {anchor["project"] for anchor in anchors
+             if anchor["weekday"] >= day.weekday()
+             and day + timedelta(days=anchor["weekday"] - day.weekday()) <= anchor["until"]}
+    return sorted(budgets, key=lambda budget: budget[0] not in ahead)
 
 
 def project_of(title):
@@ -272,7 +300,7 @@ def _task_for(queue, day):
     return queue[0]
 
 
-def plan_week(tasks, events, today, budgets=DEFAULT_BUDGETS, keep_working=True):
+def plan_week(tasks, events, today, budgets=DEFAULT_BUDGETS, keep_working=True, anchors=None):
     """Plan this week (from today) and next week, Monday to Saturday.
 
     ``tasks`` come in priority order; ``events`` cover both weeks, past days of
@@ -293,6 +321,8 @@ def plan_week(tasks, events, today, budgets=DEFAULT_BUDGETS, keep_working=True):
     did not fit, as {"week", "project", "minutes"}.
     """
     days = planning_days(today)
+    anchors = WEEKLY_ANCHORS if anchors is None else anchors
+    events = list(events) + anchor_events(days, anchors)
     of_day = {day: [e for e in events if e.start.date() == day] for day in days}
     slots = {day: free_slots(day, of_day[day]) for day in days}  # lessons are busy here
     in_lessons = {day: lesson_slots(day, of_day[day]) for day in days}
@@ -324,7 +354,7 @@ def plan_week(tasks, events, today, budgets=DEFAULT_BUDGETS, keep_working=True):
                 placed_something = True
                 while placed_something:
                     placed_something = False
-                    for project, _ in budgets:
+                    for project, _ in _turns(budgets, day, anchors):
                         # Less than a short block left: the budget is met (no 30-minute scraps).
                         if need[project] < MIN_PROJECT_BLOCK_MINUTES or not queue[project]:
                             continue

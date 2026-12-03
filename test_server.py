@@ -766,7 +766,9 @@ def test_how_she_feels_is_saved_from_the_chat_and_from_the_home(tmp_path):
 # --- D2-065: forecasts ---------------------------------------------------------------
 
 
-def test_forecast_is_served_put_in_the_chat_prompt_and_at_risk_lines_reach_the_briefing(tmp_path):
+def test_forecast_is_served_put_in_the_chat_prompt_and_at_risk_lines_reach_the_briefing(tmp_path, monkeypatch):
+    import forecast
+    monkeypatch.setattr(forecast, "PORTFOLIO_REVIEWS", (datetime(2026, 11, 10).date(),))  # a real deadline (D2-116)
     from models import Task
 
     rig = Rig(tmp_path)  # NOW: Tuesday 10 November 13:21
