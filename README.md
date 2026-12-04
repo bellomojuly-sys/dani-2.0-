@@ -168,7 +168,7 @@ Full roadmap with every microphase: [`docs/ROADMAP.md`](docs/ROADMAP.md). Study 
 | D2-086 | A failing source no longer kills the answer; mood and finished tasks in one message are both saved | ✅ 30 Nov |
 | D2-087 | One Telegram message, one answer: repeats of a slow update are dropped | ✅ 30 Nov |
 | D2-088 | The plan opens with three short lines, always the same form (Questa settimana / Slitta / Fatto) | ✅ 30 Nov |
-| D2-089 | The morning message at 06:30 from Dani's own minute clock, once a day, never after a restart; GitHub schedule removed (it ran 9-12 h late) | 🟡 1 Dec — built, real check tomorrow at 06:30 |
+| D2-089 | The morning message at 06:30 from Dani's own minute clock, once a day, never after a restart; GitHub schedule removed (it ran 9-12 h late) | 🟡 1 Dec — built; fixed 2 Dec (`e8c8221`). 4 Dec: no morning message — not closed, cause to find |
 | D2-090 | Reminders as a checklist: Fatto / Non fatto, saved with the time she tapped; no more Posticipa | 🟡 1 Dec — built |
 | D2-091 | The week plan comes with the evening check-in only on Sunday | 🟡 1 Dec — built |
 | D2-092 | The week by project budgets: Monday to Saturday, Competenze 7 h, AMEXIO 6 h, Betsy 6 h (hours already in the calendar count), the other tasks only in the time left | 🟡 3 Dec — built |
