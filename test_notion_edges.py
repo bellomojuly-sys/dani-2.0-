@@ -6,6 +6,8 @@ by a good one, and the empty values.
 """
 
 import json
+
+import pytest
 from datetime import date
 
 from notion_client import (API, database_rows, get_json, page_text, patch_json, post_json, query_done_times,
@@ -124,3 +126,90 @@ def test_database_rows_ask_the_right_database_and_a_row_without_details_is_just_
 
     assert database_rows("tok", "db1", http=http) == ["Solo"]
     assert asked == [(f"{API}/databases/db1/query", "Bearer tok")]
+
+
+# --- every call carries the token, goes to Notion's API and asks at most 100 rows -------------
+
+def _calls():
+    from datetime import datetime, timezone
+
+    from mood import Mood
+    from notion_client import (create_task, mark_done, park_idea, query_open_tasks, query_projects,
+                               query_recent_done, query_usage, save_focus, save_usage, search, set_actual_time,
+                               set_status)
+    from usage import UsageRow
+    day, row = date(2026, 12, 7), UsageRow(day=date(2026, 12, 7), model="m", kind="chat")
+    since = datetime(2026, 12, 1, tzinfo=timezone.utc)
+    return {
+        "create_task": lambda h: create_task("tok", "db", "Mail", http=h),
+        "set_status": lambda h: set_status("tok", "p1", "Done", http=h),
+        "set_actual_time": lambda h: set_actual_time("tok", "p1", 30, http=h),
+        "mark_done": lambda h: mark_done("tok", "p1", http=h),
+        "park_idea": lambda h: park_idea("tok", "db", "idea", http=h),
+        "query_open_tasks": lambda h: query_open_tasks("tok", "db", http=h),
+        "query_recent_done": lambda h: query_recent_done("tok", "db", since, http=h),
+        "query_done_times": lambda h: query_done_times("tok", "db", http=h),
+        "query_projects": lambda h: query_projects("tok", "db", http=h),
+        "query_usage": lambda h: query_usage("tok", "db", day, http=h),
+        "query_focus": lambda h: query_focus("tok", "db", day, http=h),
+        "query_mood": lambda h: query_mood("tok", "db", day, http=h),
+        "save_usage new": lambda h: save_usage("tok", "db", row, create=h, update=None),
+        "save_usage again": lambda h: save_usage("tok", "db", row, "p1", create=None, update=h),
+        "save_focus new": lambda h: save_focus("tok", "db", day, "x", create=h, update=None),
+        "save_focus again": lambda h: save_focus("tok", "db", day, "x", "p1", create=None, update=h),
+        "save_mood new": lambda h: save_mood("tok", "db", day, Mood(energy=3), create=h, update=None),
+        "save_mood again": lambda h: save_mood("tok", "db", day, Mood(energy=3), "p1", create=None, update=h),
+        "search": lambda h: search("tok", "x", http=h),
+        "database_rows": lambda h: database_rows("tok", "db", http=h),
+        "page_text": lambda h: page_text("tok", "p1", http=lambda url, headers: h(url, headers, None)),
+        "task_steps": lambda h: task_steps("tok", "p1", http=lambda url, headers: h(url, headers, None)),
+    }
+
+
+@pytest.mark.parametrize("name", list(_calls()))
+def test_every_notion_call_carries_the_token_and_a_whole_request(name):
+    seen = []
+
+    def http(url, headers, body):
+        seen.append((url, headers, body))
+        properties = (body or {}).get("properties") or {}
+        return {"id": "p1", "results": [], "has_more": False, "properties": properties, "object": "page"}
+
+    try:
+        _calls()[name](http)
+    except (RuntimeError, ValueError):
+        pass  # a read-back of this fake answer may be refused: what was sent is what counts here
+    assert seen, name
+    for url, headers, body in seen:
+        assert url.startswith(API + "/") and headers["Authorization"] == "Bearer tok", name
+        if body is not None:
+            assert body.get("page_size", 100) <= 100 and (body.get("properties") or body.get("filter")
+                                                          or body.get("sorts") or "query" in body), name
+
+
+def test_a_new_task_carries_its_area_and_estimate_and_one_minute_is_a_real_time():
+    from notion_client import create_task, set_actual_time
+    sent = []
+
+    def http(url, headers, body):
+        sent.append(body)
+        return {"id": "p1", "properties": {**body["properties"], "Status": {"select": {"name": "Not Started"}},
+                                           "Actual Time": {"number": 1}}}
+
+    with pytest.raises(ValueError):  # this fake answer has no plain_text title: only what was sent counts
+        create_task("tok", "db", "Mail", area="University", duration_minutes=45, http=http)
+    assert sent[0]["properties"]["Area"] == {"select": {"name": "University"}}
+    assert sent[0]["properties"]["Estimated Time"] == {"number": 45}
+    assert set_actual_time("tok", "p1", 1, http=http) is True
+
+
+def test_empty_usage_counts_are_zero_and_database_rows_asks_the_newest_first():
+    from notion_client import usage_from_page
+    page = {"id": "u", "properties": {"Day": {"date": {"start": "2026-12-07"}}, "Model": {"rich_text": [{"plain_text": "m"}]},
+                                      "Kind": {"rich_text": [{"plain_text": "chat"}]}, "Input tokens": {"number": None},
+                                      "Output tokens": {"number": None}, "Calls": {"number": None}}}
+    row, _ = usage_from_page(page)
+    assert (row.input_tokens, row.output_tokens, row.calls) == (0, 0, 0)
+    bodies = []
+    database_rows("tok", "db", http=lambda url, h, body: bodies.append(body) or {"results": []}, limit=500)
+    assert bodies == [{"page_size": 100, "sorts": [{"timestamp": "last_edited_time", "direction": "descending"}]}]

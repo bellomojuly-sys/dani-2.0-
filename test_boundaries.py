@@ -392,3 +392,99 @@ def test_the_lines_after_a_past_deadline_are_still_written_and_long_lists_are_cu
     assert describe([past, soft, ahead]) == [
         "Scaduto il 2026-12-01: A, B e altri 1.", "Passata la data provvisoria del 2026-12-02: D, F.",
         "Entro il 2026-12-09, provvisoria (E): 1 h di lavoro, 10 h libere → in linea."]
+
+
+# --- the last edges: schemas, prompts, mail login, split, ratios, competences ---------------
+
+def test_read_schemas_are_strict_and_name_their_tool_and_fields():
+    from reader import read_found_schema, read_page_schema
+    page = read_page_schema({"Piano": "p1"})["function"]
+    assert page["name"] == "read_page" and page["parameters"]["required"] == ["name"]
+    assert page["parameters"]["additionalProperties"] is False
+    assert page["description"].startswith("Read the text of one of Giulia's Notion pages")
+    found = read_found_schema({"Piano": "p1"})["function"]
+    assert found["name"] == "read_page" and set(found["parameters"]["properties"]) == {"name", "id"}
+    assert found["description"].startswith("Read one of Giulia's Notion pages")
+
+
+def test_the_prompt_shows_timed_events_with_their_hours_and_the_done_rule_only_with_mark_done():
+    from chat import DONE_RULE, build_chat_messages, chat_turn, describe_state
+    state = {"now": "2026-12-07T09:00:00+01:00", "days": ["2026-12-07"], "blocks": [], "tasks": [],
+             "events": [{"calendar": "c", "title": "Call", "start": "2026-12-07T10:00:00+01:00",
+                         "end": "2026-12-07T11:00:00+01:00", "all_day": False}]}
+    assert "- e1: 2026-12-07 10:00-11:00 [c] Call" in describe_state(state)
+    assert DONE_RULE not in build_chat_messages("", state, [], "ciao")[0]["content"]
+    sent = []
+    from types import SimpleNamespace
+    message = SimpleNamespace(content="Ok.", tool_calls=None)
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(
+        create=lambda **kw: sent.append(kw) or SimpleNamespace(choices=[SimpleNamespace(message=message)]))))
+    chat_turn(client, "", state, [], "ciao", done_schema={"d": 1})
+    assert DONE_RULE in sent[0]["messages"][0]["content"]
+
+
+def test_gmail_logs_in_on_its_host_with_her_address_and_app_password():
+    from mail_client import read_recent
+    seen = []
+
+    class Box:
+        def __init__(self, host, timeout=None):
+            seen.append(("host", host))
+
+        def login(self, user, password):
+            seen.append(("login", user, password))
+
+        def select(self, box, readonly=False):
+            return "OK", [b"0"]
+
+        def search(self, charset, criteria):
+            return "OK", [b""]
+
+        def logout(self):
+            pass
+
+    read_recent("me@gmail.com", "app-pass", datetime(2026, 12, 7, tzinfo=timezone.utc), host="imap.x", imap=Box)
+    assert seen == [("host", "imap.x"), ("login", "me@gmail.com", "app-pass")]
+
+
+def test_week_facts_take_a_deadline_on_monday_but_not_on_the_next_one():
+    from split import week_facts
+    monday = date(2026, 12, 7)
+    tasks = [Task(id="a", title="AMEXIO review", status="Not Started", deadline=monday),
+             Task(id="b", title="Betsy G03", status="Not Started", deadline=monday + timedelta(days=7))]
+    line = week_facts([monday], tasks, [])[0]
+    assert "AMEXIO review" in line and "Betsy G03" not in line
+
+
+def test_a_week_at_the_hour_limits_is_accepted_and_a_bad_week_does_not_stop_the_next():
+    from split import MAX_PROJECT_HOURS, build_split, check_week
+    full = {"monday": "2026-12-07", "Competenze": 7, "AMEXIO": MAX_PROJECT_HOURS, "Betsy": 0, "reason": "r"}
+    budgets, _ = check_week(full, 7 + MAX_PROJECT_HOURS)  # exactly the free hours
+    assert dict(budgets)["AMEXIO"] == MAX_PROJECT_HOURS
+    mondays = {date(2026, 12, 7), date(2026, 12, 14)}
+    bad = {**full, "Competenze": 1}
+    good = {**full, "monday": "2026-12-14"}
+    chosen, problems = build_split({"weeks": [bad, good]}, mondays, {m: 40 for m in mondays})
+    assert list(chosen) == [date(2026, 12, 14)] and problems[0].startswith("2026-12-07")
+
+
+def test_a_sample_of_no_project_does_not_stop_the_others_and_ratios_have_two_decimals():
+    from actual_time import MIN_SAMPLES, ratios
+    from planner import project_of
+    samples = [{"title": "Spesa", "estimated": 10, "actual": 20}] + \
+        [{"title": "AMEXIO x", "estimated": 300, "actual": 400}] * MIN_SAMPLES
+    assert ratios(samples, project_of) == {"AMEXIO": 1.33}
+
+
+def test_an_area_with_every_task_done_has_no_next_task(tmp_path):
+    import competences
+    from test_competences import area, write
+    loaded = competences.load(write(tmp_path, [area(tasks=[{"title": "measure", "done": True}])]))
+    assert competences.focus(loaded)["next_task"] is None
+
+
+def test_a_long_line_is_cut_at_its_last_whole_word():
+    from plan_message import PART_CHARS, _one_line
+    words = ("abcd " * PART_CHARS).strip()
+    cut = _one_line(words)
+    assert cut == ("abcd " * ((PART_CHARS - 1) // 5)).strip() + "…"
