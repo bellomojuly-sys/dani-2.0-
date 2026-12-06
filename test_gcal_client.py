@@ -205,3 +205,29 @@ def test_create_event_raises_when_the_read_back_is_missing_or_wrong():
              "end": {"dateTime": "2026-11-12T11:00:00+01:00"}}
     with pytest.raises(RuntimeError, match="did not confirm the event's time"):
         create_event("tok", "cal-s", "Studio", at(12, 10), at(12, 11), http=Fake(moved))
+
+
+# --- D2-130: edges mutation testing showed were never checked ------------------------------
+
+def test_a_get_sends_no_body_and_ids_are_escaped_whole():
+    seen = []
+    send("GET", "https://x", "tok", opener=lambda req, timeout: seen.append(req.data) or Answer(b"{}"))
+    assert seen == [None]
+    http = Fake({})
+    calendar_name("tok", "a/b@group", http=http)
+    assert http.calls[0][1].endswith("/calendars/a%2Fb%40group")  # a "/" in an id is not a path
+
+
+def test_the_read_back_after_a_delete_asks_the_same_event_and_an_item_without_a_uid_is_fine():
+    http = Fake({}, {"status": "cancelled"})
+    delete_event("tok", "a/b", "e/1", http=http)
+    assert http.calls[1][1].endswith("/calendars/a%2Fb/events/e%2F1")
+    assert event_from_item({k: v for k, v in TIMED.items() if k != "iCalUID"}, "Studio", "cal-1").uid == ""
+
+
+def test_the_reading_window_ends_at_midnight_amsterdam_and_an_end_equal_to_the_start_is_refused():
+    http = Fake({"items": []})
+    read_events("tok", "cal-1", "Studio", date(2026, 11, 12), date(2026, 11, 13), http=http)
+    assert "timeMax=2026-11-13T00%3A00%3A00%2B01%3A00" in http.calls[0][1]
+    with pytest.raises(ValueError, match="end must be after the start"):
+        create_event("tok", "cal-s", "Studio", at(12, 10), at(12, 10), http=Fake())

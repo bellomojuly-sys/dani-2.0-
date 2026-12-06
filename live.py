@@ -80,7 +80,7 @@ class Live:
         self.horizon_events = []  # after the week after, up to the planner's horizon (D2-124): only for the plan
         # D2-127: the week's split of hours chosen by the model, {monday: {"budgets", "reason"}}.
         self.choose_split = choose_split
-        self.week_split, self.split_signature, self.split_problems = {}, None, []
+        self.week_split, self.split_signature = {}, None
         self.earlier_events = []  # this week before today, for the budgets (D2-092)
         self.outcome = NOT_ASKED
         self.priority_signature = None
@@ -213,7 +213,8 @@ class Live:
     def update_split(self, context):
         """Ask the model for the split of every week of the horizon, only when
         what it looks at changed. Returns True if it asked. A failure or an
-        invalid week keeps the defaults for that week (``split_problems``)."""
+        invalid week keeps the defaults for that week, and the reason is printed
+        in the logs (review 6 Dec: it was kept in an attribute nobody read)."""
         if self.choose_split is None:
             return False
         today = self.clock().date()
@@ -231,8 +232,10 @@ class Live:
             chosen, problems = build_split(self.choose_split(context, facts), set(mondays), free)
         except Exception as failure:  # the model or the network: the defaults stay
             chosen, problems = {}, [f"model: {type(failure).__name__}: {failure}"[:200]]
+        for problem in problems:
+            print(f"split: {problem}")
         with self.lock:
-            self.week_split, self.split_problems, self.split_signature = chosen, problems, signature
+            self.week_split, self.split_signature = chosen, signature
         return True
 
     # --- looking things up and ticking --------------------------------------

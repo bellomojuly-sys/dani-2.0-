@@ -87,9 +87,6 @@ class Memory:
                   {**self.headers, "Prefer": "resolution=merge-duplicates"},
                   [{"day": day.isoformat(), "name": name, "value": float(value), "source": source}])
 
-    def measures(self, since):
-        return self._select("measures", select="day,name,value,source", day=f"gte.{since.isoformat()}", order="day.asc")
-
     def reactions(self, since):
         """Events since a moment, with their reaction: the raw material to learn from."""
         return self._select("events", select="at,kind,ref,reaction,reacted_at",

@@ -493,6 +493,6 @@ def build_plan_proposals(arguments, events, new_id):
         warnings += day_rule_warnings(start, end, day_events)
         if minutes_per_day[start.date()] > MAX_MINUTES_PER_DAY:
             warnings.append(f"quel giorno il piano supera le {MAX_MINUTES_PER_DAY // 60} ore")
-        proposals.append(BlockProposal(id=new_id(), task_id=None, title=wanted.title, start=start, end=end,
+        proposals.append(BlockProposal(id=new_id(), title=wanted.title, start=start, end=end,
                                        why=wanted.why, warnings=warnings))
     return proposals

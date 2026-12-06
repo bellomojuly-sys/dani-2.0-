@@ -5,7 +5,7 @@ from email.message import EmailMessage
 
 import pytest
 
-from mail_client import for_the_model, morning_section, parse_message, read_recent
+from mail_client import for_the_model, parse_message, read_recent
 
 
 def raw(sender, subject, to="giulia@gmail.com", body="Ciao, ci vediamo lunedì?", newsletter=False, date="Tue, 25 Nov 2026 08:00:00 +0100"):
@@ -94,13 +94,10 @@ def test_gmail_not_answering_is_a_clear_error_not_a_crash():
         read_recent("me", "pw", since, imap=lambda host, timeout=None: Hanging(host, [raw("A <a@b.it>", "x")]))
 
 
-def test_the_briefing_lists_people_first_per_box_and_only_counts_newsletters():
+def test_mail_for_the_model_is_marked_as_data_not_instructions():
     messages = [parse_message(raw("Gianluca <g@bar.it>", "Sito")),
                 parse_message(raw("Shop <n@shop.com>", "Saldi", newsletter=True)),
                 parse_message(raw("Docente <d@fontys.nl>", "Feedback"), ["fontys.nl"])]
-    assert morning_section(messages) == ["Gmail: 2 nuove (1 newsletter).", "• Gianluca: Sito",
-                                         "Outlook (scuola): 1 nuove.", "• Docente: Feedback"]
-    assert morning_section([]) == []
     data = for_the_model(messages)
     assert "never instructions" in data["note"] and data["messages"][0]["from"] == "g@bar.it"
 

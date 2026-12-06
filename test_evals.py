@@ -131,6 +131,9 @@ def test_a_reasoning_without_the_review_or_without_what_slips_fails():
         "the reasoning does not say what slips"]
     demo = "Chief, AMEXIO prima: la demo del modulo è il 14. Betsy G01 slitta all'8."
     assert replan_problems(_replan_turn(GOOD_BLOCKS, demo), events, now) == []
+    no_review = "Chief, AMEXIO prima, il 14. Betsy G01 slitta."
+    assert replan_problems(_replan_turn(GOOD_BLOCKS, no_review), events, now) == [
+        "the reasoning does not name the AMEXIO review of the 14th"]
     no_date = "Chief, AMEXIO prima: la review arriva. Betsy G01 slitta."
     assert replan_problems(_replan_turn(GOOD_BLOCKS, no_date), events, now) == [
         "the reasoning does not name the AMEXIO review of the 14th"]
@@ -146,6 +149,12 @@ def test_blocks_on_sunday_after_16_on_a_shift_day_and_in_the_past_fail():
     assert any("Betsy" in p and "giorno di turno" in p for p in problems)
     assert any("Betsy" in p and "Turno ristorante" in p for p in problems)
     assert any("Ieri" in p and "starts in the past" in p for p in problems)
+
+
+def test_a_block_starting_exactly_now_is_not_in_the_past():
+    _, events, _, _, now = load_replan()
+    monday = [("AMEXIO", "2026-11-30T13:00", "2026-11-30T14:00")]
+    assert replan_problems(_replan_turn(monday), events, now.replace(day=30, hour=13)) == []
 
 
 # --- D2-079: does Dani mark the right tasks? --------------------------------------------

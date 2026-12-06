@@ -2,7 +2,7 @@
 
 from datetime import date, datetime
 
-from forecast import DEFAULT_MINUTES, at_risk, describe, forecast, free_minutes
+from forecast import DEFAULT_MINUTES, describe, forecast, free_minutes
 from models import AMSTERDAM, Event, Task
 
 MONDAY = datetime(2026, 11, 30, 8, 0, tzinfo=AMSTERDAM)  # before the 09:30 window
@@ -39,7 +39,6 @@ def test_too_much_work_is_at_risk_with_the_hours_missing_and_guesses_are_said():
     assert row["guessed"] == 1
     line = describe([row])[0]
     assert "a rischio, mancano 4 h" in line and "1 task senza stima" in line
-    assert at_risk([row]) == [row]
 
 
 def test_a_past_deadline_is_overdue_and_no_dates_means_no_forecast():
@@ -55,7 +54,7 @@ def test_a_soft_deadline_that_does_not_fit_moves_and_raises_no_alarm():
     tasks = [task("Grande", date(2026, 11, 30), 600)]
     row = forecast(tasks, [], MONDAY, real=set())[0]
     assert row["status"] == "oltre" and row["missing_minutes"] == 600 - 420
-    assert at_risk([row]) == [] and "provvisoria" in describe([row])[0]
+    assert "provvisoria" in describe([row])[0]
     past = forecast([task("Vecchio", date(2026, 11, 20), 30)], [], MONDAY, real=set())
     assert past[0]["status"] == "oltre" and describe(past)[0].startswith("Passata la data provvisoria del 2026-11-20")
 

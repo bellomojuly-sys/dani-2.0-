@@ -270,11 +270,10 @@ def test_memory_send_handles_get_without_body_and_empty_answers():
 
 # --- last branches --------------------------------------------------------------------------
 
-def test_memory_reads_measures_and_reactions_with_a_date_filter():
+def test_memory_reads_reactions_with_a_date_filter():
     from memory_store import Memory
     calls = []
     memory = Memory("https://x", "k", lambda method, url, headers, body=None: calls.append(url) or [])
-    assert memory.measures(date(2026, 11, 1)) == [] and "day=gte.2026-11-01" in calls[-1]
     assert memory.reactions(datetime(2026, 11, 1, tzinfo=AMSTERDAM)) == [] and calls[-1].startswith("https://x/rest/v1/events?")
 
 

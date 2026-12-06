@@ -47,7 +47,7 @@ def review_week(today, events, tasks):
     blocks = sorted((event for event in events
                      if event.calendar.casefold() == STUDY_CALENDAR and not event.all_day
                      and today < event.start.date() <= last), key=lambda event: event.start)
-    open_codes = set().union(*(codes(task.title) for task in tasks)) if tasks else set()
+    open_codes = set().union(*(codes(task.title) for task in tasks))
     old = [block for block in blocks if codes(block.title) and not codes(block.title) & open_codes]
     current = [block for block in blocks if block not in old]
     busy_days = {block.start.date() for block in current}

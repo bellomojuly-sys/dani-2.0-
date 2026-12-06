@@ -274,7 +274,7 @@ def build_read_tools(fetch_events, current_tasks, fetch_projects=None, pages=Non
     if search is not None and fetch_text is not None and fetch_rows is not None:
         found = {}
         tools["search_notion"] = (SEARCH_NOTION_SCHEMA, make_search_notion(search, found))
-        tools["read_page"] = (read_found_schema(pages or {}), make_read_found(pages, fetch_text, fetch_rows, found))
+        tools["read_page"] = (read_found_schema(pages), make_read_found(pages, fetch_text, fetch_rows, found))
     elif pages and fetch_text is not None:
         tools["read_page"] = (read_page_schema(pages), make_read_page(pages, fetch_text))
     return tools

@@ -344,3 +344,18 @@ def test_the_plan_reaches_three_weeks_ahead_and_the_steps_go_on_across_weeks():
     steps = [block["step"] for block in blocks]
     assert steps == sorted(steps, key=lambda text: int(text.split()[1]))  # never a step before the one it follows
     assert not any(block["start"].startswith("2026-11-30T10") for block in blocks)  # the far event is busy
+
+
+def test_a_first_failed_read_of_the_steps_leaves_the_task_as_it_is_and_no_split_without_a_model():
+    # Review 6 Dec: these two branches had no test.
+    from models import Task
+
+    def steps(task_id):
+        raise RuntimeError("Notion 502")
+
+    task = Task(id="g02", title="Betsy · G02", status="Not Started", duration_minutes=60)
+    live = Live(lambda: [task], lambda start, end: [], lambda *a: {"ok": False, "reason": "x", "priority": None},
+                clock=lambda: NOW, fetch_steps=steps)
+    live.refresh("notion")
+    assert live.find_task("g02") == task  # no steps, nothing invented
+    assert live.update_split("ctx") is False  # no model for the split: nothing is asked

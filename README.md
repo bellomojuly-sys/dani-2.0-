@@ -174,6 +174,7 @@ Full roadmap with every microphase: [`docs/ROADMAP.md`](docs/ROADMAP.md). Study 
 | D2-092 | The week by project budgets: Monday to Saturday, Competenze 7 h, AMEXIO 6 h, Betsy 6 h (hours already in the calendar count), the other tasks only in the time left | 🟡 3 Dec — built |
 | D2-098 | Competence map: each measured area shows its sub-topic scores as bars | ✅ 2 Dec |
 | D2-129 | Code review of everything built: Settings no longer wipes rejected blocks and postponed tasks; one yes at a time (no double blocks); the background loop survives an error; clear errors on network timeouts and Gmail; secrets compared in constant time | ✅ 6 Dec |
+| D2-130 | Second code review: dead code removed, every product module through mutation testing, surviving mutants killed | ⬜ active |
 | D2-072 | Calendar page like Google Calendar: day / 3 days / week / month, any week, drag to move (preview → yes), event card | Built 🟡 26 Nov |
 | D2-054 | Whisper live; phone audio sent as `.m4a` | Done 23 Nov |
 | D2-038 | Online on Render | After the demo (secrets on Render) |

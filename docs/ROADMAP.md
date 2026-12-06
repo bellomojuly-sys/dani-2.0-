@@ -60,15 +60,49 @@ rewritten on this model after F5 and the pending quizzes.
 
 ## Status
 
+Rewritten on 6 December 2026 after the second code review (her request: "rifai
+tutta la roadmap e ci assicuriamo di completare le fasi che mancano"). The
+detailed rows below keep their history; this section is the one to read.
+
 | Field | Value |
 |---|---|
-| Done | D2-001 to D2-023, D2-051 (7 Oct–11 Nov 2026). Gates M01, M02, M03 passed in code |
-| **Active** | **D2-092** — the week by project budgets (built 3 Dec, walk-through and real check pending), with D2-119 to D2-128 built the same day (🟡, her check pending). Then D2-115 (the split of hours from her context), D2-116 (anchors and real deadlines), D2-117 to D2-120 (her planner rules: roadmap order, energy and cycle, block description, "parcheggia"), D2-099, D2-093, D2-096, D2-097, then the gap analysis and the M10 evaluation set. Since 25 Nov `main` holds all of V1 and Render deploys `main` |
-| Then | V1 closes with D2-055. Next: M17 — Dani plans my whole life (D2-056 to D2-061) |
-| After the demo | Walk-throughs of the 🟡 rows (suspended 11 Nov, my decision), D2-038 (secrets on Render), D2-024a (secret guard) |
-| Target | Gate M09, the app demo, by Friday 13 November |
+| Closed ✅ | D2-001 to D2-023, D2-051, D2-054, D2-057, D2-074 to D2-088, D2-098, D2-100, D2-129. Gates M01, M02, M03 passed in code |
+| Last closed | D2-129 — code review and the bugs it found (6 Dec, `7f0da57`) |
+| **Active** | **D2-130** — second code review: every line needed, every line broken on purpose (mutation testing) |
+| Built 🟡, waiting for her check | 50 rows, in five groups (table below). Each closes with her walk-through or her real check, not with more code |
+| To build ⬜ | 18 rows, in the order of the table "What is left to build" |
+| Online | Render deploys `main`. `main` is at D2-128; D2-129 and after are on the branch until she says "pubblica" |
 | Study objectives to review | F1 Testing (oral check pending), D-A on M01–M03, F2, F3 |
-| Built outside the order | 5 Nov: MVP `dashboard.html` on real Notion and iCal data. 10 Nov: live dashboard v2, D2-039 to D2-045 (built and tested, review with me pending) |
+
+### Built 🟡 — what each group needs to close
+
+| Group | Rows | What closes it |
+|---|---|---|
+| The live app (10–11 Nov) | D2-039 to D2-050, D2-052, D2-053, D2-055 | One walk-through of the app with her: settings, tick with Annulla, chat, calendar write after yes, new task |
+| Dani plans her life (23–26 Nov) | D2-056, D2-058 to D2-060, D2-065, D2-068, D2-071 to D2-073 | A real "pianificami la settimana" on Telegram with her data, checked against her rules |
+| Dani talks first (24–25 Nov) | D2-061 to D2-064, D2-066, D2-067, D2-069, D2-070 | One real day: briefing at 06:30, reminders, evening check-in, wake-up call (needs the Twilio variables) |
+| The day as a checklist (1 Dec) | D2-089 to D2-091, D2-094, D2-095 | One real week of Telegram messages without a miss |
+| Her planner rules (3 Dec) | D2-092, D2-116, D2-117, D2-119 to D2-128 | Sunday 18:00: the week's plan arrives, she confirms it, the blocks are right in her calendar |
+
+### What is left to build ⬜ (proposed order)
+
+| Order | Rows | What | Waiting for |
+|---|---|---|---|
+| 1 | D2-130 | Second code review: dead code out, mutation testing on every module, the surviving mutants killed or the code simplified | — (active) |
+| 2 | D2-093 | "L'ho fatto alle 8": a late tick keeps the real time | — |
+| 3 | D2-096, D2-097 | Sunday 21:00 habit report; the Week dashboard in charts | — |
+| 4 | D2-099 | System prompt and life context in the repo (a Decision Log first) | her decision |
+| 5 | D2-101 to D2-103 | Calendar like Google: weeks at once, drag with Annulla, tap to create | — |
+| 6 | D2-106 to D2-108 | Mail becomes actions: the day's count, application replies, mail → task | — |
+| 7 | D2-109 to D2-111 | Health through Google Health (D2-109 is her experiment, no code) | her Google Cloud project |
+| 8 | D2-112 to D2-114 | Meal prep: the week's meals, the shopping list, the cooking blocks | her recipes in Notion |
+| 9 | D2-104, D2-105 | Dani's avatar, then talking with it | her picture |
+| 10 | — | Gap analysis and the M10 evaluation set (~20 real cases) | — |
+
+### To decide (from the 6 Dec review, no code until her answer)
+
+- **The first CLI agent** (`main.py`, `agent.py`, `tools.py`, `skill.py`, `tracing.py`, `answer.py`, D2-007 to D2-023): Dani no longer uses it; it is the evidence of gates M01–M03. Keep it as a study record, or move it to an `archive/` folder.
+- **The static dashboard** (`python3 dashboard.py` → `dashboard.html`, `render.py`, `planner.plan_study_blocks`, MVP of 5 Nov): replaced by the live app on 10 Nov. Remove it (about 400 lines and their tests), or keep it.
 
 ## Done (7 October – 3 November)
 
@@ -359,6 +393,7 @@ answers in "Dani — chi è Dani".
 | D2-127 | D2-115 done automatically (her 3 Dec: "la deve fare in automatico"): for each week of the horizon the model chooses the split of hours from her context (reviews, deadlines, the rule in "chi sono") with a one-line reason; code validates it (Competenze at least 7 h, known projects, total within the free time) and keeps the D2-092 defaults when it is invalid; asked once per week and context, not on every refresh | The week's hours follow her context | Tests with a fake model: a review week gives AMEXIO more hours; each invalid answer falls back to the defaults; the same context is not asked twice | 🟡 3 Dec — built: `split.py` (tool `set_week_hours`; `check_week`: numbers 0–30, Competenze ≥ 7, total within the week's free hours, a reason), `Live.update_split` in the refresh loop, asked again only when her context, the key events (review, presentazione, consegna…) or the project deadlines of the four weeks change; `/api/state` has `week_hours` |
 | D2-128 | Her 3 Dec: "la domenica mi manda il riepilogo della settimana prossima; le dico sì e lei conferma i blocchi e li segna su Google Calendar". Sunday evening Dani sends on Telegram next week's planned blocks, day by day, with Conferma tutto; her yes creates them in the study calendar (title with the step, description with ID and definition of done, no notifications) | One yes a week | Tests: on Sunday at the hour the message goes once; Conferma tutto creates every block once with its description; a failed write keeps the blocks not created | 🟡 3 Dec — built: the minute clock sends it on Sunday from 18:00 (or at the first minute Render is awake after it), once (remembered in the memory store); `week_plan` turns the planner's blocks of next week into one PlanProposal with the hours and reason of D2-127; Conferma tutto writes each block with its description |
 | D2-129 | Her 6 Dec: "fai review codice e sistemiamo tutto quello che abbiamo costruito fino ad ora". A code review of everything built, and the bugs it found fixed, no new feature: (1) saving Settings wiped her rejected blocks and postponed tasks; (2) two quick yeses on the same plan (double tap, or the page and Telegram) could write its blocks twice in the real calendar: one yes at a time (a lock); (3) one unexpected error ended the background loop, and with it every reminder and the briefing until a restart: a failed round is printed and the loop goes on; (4) a timeout while an answer is read was not turned into a clear error in the network clients (Notion, Google, Telegram, ntfy, Twilio, Supabase, Fitbit, iCal); (5) Gmail had no timeout and a network failure was a 500 on the Home; (6) PIN and webhook secrets compared in constant time; (7) her estimates learn from the newest 100 Done tasks; misplaced comments in `live.py` | Fewer silent failures | Tests: each fix has a test that fails on the old code (13 new, 774 green) | ✅ 6 Dec `7f0da57` — closed on her word ("chiudila pure") |
+| D2-130 | Her 6 Dec: "ricontrolla tutto da capo… ogni riga di codice sia essenziale… hai rotto ogni riga di codice e ti sei assicurato che funzioni". A second review: code nobody calls is removed (coverage and `vulture`), every product module goes through mutation testing (`mutmut`, now on all 45 modules), and each surviving mutant is killed by a test or shows a line that is not needed | Every line has a reason | `mutmut results` lists no surviving mutant that is not explained; `python3 -m pytest -v` green | ⬜ active |
 | D2-093 | "L'ho fatto alle 8": in the chat she says she did a task of today at a given time; Dani saves done with that time on the reminder of that event (not the time she writes) | A late tick keeps the real time | Tests: the time from her words is saved; an unknown task or a time in the future is refused | ⬜ |
 | D2-094 | Competence map (her request of 1 Dec, built outside the order on a branch): page "Competenze" with a wheel like the "ruota della vita"; the end of each slice is the level needed for a part-time AI Engineer interview, the filled part is today's measured level; next to it the area to start from (by priority) and its main tasks. Data in `competences.json`, validated with pydantic; an unmeasured area stays empty, never 0. Targets from real NL vacancies (ML6, OWOW, EY, Envalue, Codehive) | She sees where she is and where to arrive | Tests: valid file, focus by priority, reached areas skipped, every broken file refused, endpoint behind the PIN. Browser: 375 px and desktop | 🟡 1 Dec — online on `main` after her yes ("pubblica"); walk-through of the mechanism pending |
 | D2-095 | The app opens at once (her request of 1 Dec: "ci mette un botto per caricarsi", phone and computer; built outside the order): a service worker (`web/sw.js`) opens the page from the device's copy and checks the server in the background, offering "Ricarica" after a deploy; the last `/api/state` is saved on the device and drawn before the server answers; the Google fonts load in parallel (no `@import` chain). Cause measured: the server answers in ~0.1 s when awake, the wait is Render free waking up after a deploy or a sleep, with nothing on screen meanwhile | Dani opens without the blank wait | Test: `sw.js` served at `/`, checked on every open, keeps only files that exist in `web/` and never `/api`. Browser: with the server unreachable the app opens in ~40 ms with the saved tasks (Chromium), the service worker runs in WebKit at 375 px, a changed file shows "Ricarica". Real: open Dani on the phone after a deploy | 🟡 1 Dec — built |
@@ -565,3 +600,4 @@ Stop and ask me (and propose a Decision Log) if a change:
 | 2026-12-03 | New row D2-123 (her 3 Dec): a project task's blocks follow the sub-phases of its Notion page, building weighs double, Earliest Start respected |
 | 2026-12-03 | Her answer of 3 Dec (evening): plan four weeks ahead, "riprogramma X a domani", High Focus away from period and tired days, the split of hours automatic, Sunday's plan confirmed with one yes. New rows D2-124 to D2-128; D2-118 becomes D2-126 and D2-115 is carried out as D2-127 |
 | 2026-12-06 | New row D2-129 (her 6 Dec): a code review of everything built so far, and the bugs it found fixed. Built at once on her request, outside the order |
+| 2026-12-06 | Roadmap rewritten (her request): one Status section with the 🟡 rows in five groups and what closes each, the ⬜ rows in one ordered table, two decisions for her. Rows D2-101 to D2-114 merged from the branch where they were written on 2–3 Dec. New row D2-130 (second code review) |

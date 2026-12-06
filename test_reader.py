@@ -168,3 +168,27 @@ def test_without_search_the_old_allow_list_tool_stays():
 
     tools = build_read_tools(lambda s, e: [], lambda: [], pages={"piano di vita": "life"}, fetch_text=lambda i: "t")
     assert "search_notion" not in tools and "piano di vita" in str(tools["read_page"][0])
+
+
+# --- D2-130: edges mutation testing showed were never checked ------------------------------
+
+def test_one_day_is_a_valid_window_and_unknown_arguments_are_refused_by_every_notion_tool():
+    asked = []
+    tools = build_read_tools(lambda start, end: asked.append((start, end)) or [], lambda: [],
+                             search=lambda query: [], fetch_text=lambda page_id: "", fetch_rows=lambda db: [])
+    assert tools["read_calendar"][1]({"start": "2026-12-08", "end": "2026-12-08"}) == []
+    assert asked == [(date(2026, 12, 8), date(2026, 12, 9))]
+    assert tools["search_notion"][1]({"query": "x", "page": 2}) == {"error": "unknown arguments: page"}
+    assert tools["read_page"][1]({"id": "x", "extra": 1}) == {"error": "unknown arguments: extra"}
+    assert "Names you can use directly" not in tools["read_page"][0]["function"]["description"]
+
+
+@pytest.mark.parametrize("missing", ["search", "fetch_text", "fetch_rows"])
+def test_searching_notion_needs_all_three_sources(missing):
+    sources = {"search": lambda query: [], "fetch_text": lambda page_id: "", "fetch_rows": lambda db: []}
+    sources[missing] = None
+    assert "search_notion" not in build_read_tools(lambda s, e: [], lambda: [], **sources)
+
+
+def test_an_empty_piece_is_skipped_and_an_id_may_hold_an_equals_sign():
+    assert parse_pages("; Piano=p1;;Area=a=b") == {"Piano": "p1", "Area": "a=b"}

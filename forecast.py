@@ -108,6 +108,3 @@ def describe(rows):
         lines.append(line + ".")
     return lines
 
-
-def at_risk(rows):
-    return [r for r in rows if r["status"] in ("a rischio", "scaduta")]  # only real deadlines reach these

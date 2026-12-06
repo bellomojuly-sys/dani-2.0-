@@ -39,6 +39,8 @@ def test_the_future_study_blocks_of_the_task_are_removed_and_nothing_else():
     ({"tasks": ["t1"], "from_day": "domani"}, "non è una data valida"),
     ({"tasks": ["t1"], "from_day": "2026-12-07"}, "dopo oggi"),
     ({"tasks": ["t1"], "from_day": "2027-01-08"}, "quattro settimane"),
+    ("t1", "richiesta non valida"),  # review 6 Dec: these two had no test
+    ({"tasks": ["t1"] * 11, "from_day": "2026-12-08"}, "al massimo"),
 ])
 def test_a_postpone_that_cannot_be_checked_is_refused(arguments, why):
     with pytest.raises(ValueError, match=why):

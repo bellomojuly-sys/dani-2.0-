@@ -43,6 +43,23 @@ def test_an_unknown_week_or_a_broken_answer_changes_nothing():
     assert build_split(None, {NEXT}, {NEXT: 35})[0] == {}
 
 
+def test_each_broken_week_is_named_and_the_good_ones_stay():
+    # Review 6 Dec: these refusals had no test.
+    weeks = ["x", {**GOOD, "monday": "lunedì"}, GOOD, {**GOOD, "AMEXIO": 9}, {**GOOD, "monday": "2026-12-07", "Betsy": 99}]
+    chosen, problems = build_split({"weeks": weeks}, {MON, NEXT}, {MON: 35, NEXT: 35})
+    assert list(chosen) == [NEXT] and chosen[NEXT]["budgets"][1] == ("AMEXIO", 10)  # the first answer wins
+    assert problems == ["a week that is not an object", "unknown week 'lunedì'", "unknown week '2026-12-14'",
+                        "2026-12-07: Betsy: 99 hours is not possible"]
+
+
+def test_arguments_that_are_not_json_are_refused():
+    call = SimpleNamespace(function=SimpleNamespace(name="set_week_hours", arguments="{rotto"))
+    answer = SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(tool_calls=[call]))])
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=lambda **kw: answer)))
+    with pytest.raises(ValueError, match="not JSON"):
+        ask_split(client, "ctx", ["fact"])
+
+
 def test_the_model_sees_the_key_events_and_the_project_deadlines_of_each_week():
     review = Event(calendar="Università", title="Review cliente AMEXIO", start=datetime(2026, 12, 14, 10, tzinfo=AMSTERDAM),
                    end=datetime(2026, 12, 14, 11, tzinfo=AMSTERDAM))
@@ -82,7 +99,7 @@ def test_a_week_with_its_own_split_gets_those_hours():
     assert (hours("a", NEXT), hours("b", NEXT)) == (10, 4)
 
 
-def test_live_asks_once_per_context_and_a_failure_keeps_the_defaults():
+def test_live_asks_once_per_context_and_a_failure_keeps_the_defaults(capsys):
     asked = []
 
     def choose(context, facts):
@@ -101,4 +118,29 @@ def test_live_asks_once_per_context_and_a_failure_keeps_the_defaults():
     assert rows == [{"week": "2026-12-14", "hours": {"Competenze": 7, "AMEXIO": 10, "Betsy": 4},
                      "reason": "review AMEXIO il 14"}]
     assert live.update_split("rotto") is True
-    assert live.state(UserSettings())["week_hours"] == [] and "model down" in live.split_problems[0]
+    assert live.state(UserSettings())["week_hours"] == [] and "model down" in capsys.readouterr().out
+
+
+# --- D2-130: edges mutation testing showed were never checked ------------------------------
+
+def test_ask_split_sends_the_model_the_prompt_and_only_its_tool():
+    from split import SPLIT_SCHEMA, split_messages
+    sent = []
+    client = fake_client([("set_week_hours", "{}")])
+    create = client.chat.completions.create
+    client.chat.completions.create = lambda **kwargs: sent.append(kwargs) or create(**kwargs)
+    ask_split(client, "ctx", ["fact"], model="m")
+    assert sent == [{"model": "m", "messages": split_messages("ctx", ["fact"]), "tools": [SPLIT_SCHEMA]}]
+
+
+def test_free_hours_add_up_monday_to_saturday_each_day_capped():
+    from split import free_hours
+    from planner import MAX_MINUTES_PER_DAY
+    lesson = Event(calendar="lezioni", title="Lezione", start=datetime(2026, 12, 7, 11, 0, tzinfo=AMSTERDAM),
+                   end=datetime(2026, 12, 7, 18, 0, tzinfo=AMSTERDAM))  # Monday: 10–11 and 18–20 free
+    assert free_hours(date(2026, 12, 7), [lesson]) == (3 * 60 + 5 * MAX_MINUTES_PER_DAY) / 60
+
+
+def test_zero_hours_for_a_project_is_allowed():
+    budgets, _ = check_week({**GOOD, "Betsy": 0}, 35)
+    assert dict(budgets)["Betsy"] == 0

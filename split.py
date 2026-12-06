@@ -143,8 +143,7 @@ def build_split(arguments, mondays, free):
         try:
             monday = date.fromisoformat(str(row.get("monday", ""))[:10])
         except ValueError:
-            problems.append(f"unknown week {row.get('monday')!r}")
-            continue
+            monday = None  # not a date: an unknown week like any other
         if monday not in mondays or monday in chosen:
             problems.append(f"unknown week {row.get('monday')!r}")
             continue

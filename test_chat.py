@@ -350,3 +350,52 @@ def test_mood_and_done_in_one_answer_both_come_back():
     turn = chat_turn(client, "", STATE, [], "sono stanca ma ho chiuso G00",
                      mood_schema=RECORD_MOOD_SCHEMA, done_schema=MARK_DONE_SCHEMA)
     assert turn["mood"] == {"energy": 2} and turn["done"] == {"tasks": ["t1"]}
+
+
+# --- D2-130: what is sent to the model, checked line by line ---------------------------------
+
+from chat import DONE_RULE, NO_WRITE_RULE, POSTPONE_RULE, write_rule  # noqa: E402
+from propose import PROPOSE_MOVE_SCHEMA  # noqa: E402
+
+
+def test_the_done_rule_is_added_only_when_mark_done_is_there():
+    assert write_rule(False, False) == NO_WRITE_RULE
+    assert write_rule(False, False, can_done=True) == NO_WRITE_RULE + " " + DONE_RULE
+
+
+def test_the_postpone_rule_goes_once_before_the_never_done_sentence_or_at_the_end():
+    marker = "Never say a change is done."
+    moving = ScriptedChat([("Ok.", [])])
+    chat_turn(moving, "", STATE, [], "ciao", move_schema=PROPOSE_MOVE_SCHEMA, postpone_schema={"p": 1})
+    system = moving.requests[0]["messages"][0]["content"]
+    assert system.count(POSTPONE_RULE) == 1 and POSTPONE_RULE + " " + marker in system
+    alone = ScriptedChat([("Ok.", [])])
+    chat_turn(alone, "", STATE, [], "ciao", postpone_schema={"p": 1})
+    assert alone.requests[0]["messages"][0]["content"].endswith("\n" + POSTPONE_RULE)
+
+
+class NoIdChat(ScriptedChat):
+    """Like ScriptedChat, but its calls carry no id (some models do that)."""
+
+    def _create(self, model, messages, tools):
+        answer = super()._create(model, messages, tools)
+        self.requests[-1]["model"] = model
+        for call in answer.choices[0].message.tool_calls or []:
+            call.id = None
+        return answer
+
+
+def test_calls_without_ids_get_numbered_ones_and_what_goes_back_is_plain_italian():
+    seen_arguments = []
+    tools = {"read_tasks": ({"function": {"name": "read_tasks"}},
+                            lambda arguments: seen_arguments.append(arguments) or {"titolo": "Perché è così"})}
+    client = NoIdChat([("", [("read_tasks", "[1]"), ("read_tasks", "")]), ("", [("read_tasks", "{}")]), ("Fatto.", [])])
+    chat_turn(client, "", STATE, [], "ciao", read_tools=tools)
+    assert client.requests[0]["model"] == "deepseek-flash"
+    assert seen_arguments == [{}, {}, {}]  # a list or nothing as arguments is read as no arguments
+    second, third = client.requests[1]["messages"], client.requests[2]["messages"]
+    assistant = second[-3]
+    assert assistant["content"] is None and [c["id"] for c in assistant["tool_calls"]] == ["call_0", "call_1"]
+    assert assistant["tool_calls"][1]["function"]["arguments"] == "{}"
+    assert third[-2]["tool_calls"][0]["id"] == "call_2"  # the numbering goes on in the next round
+    assert '"Perché è così"' in second[-1]["content"]  # not è: fewer tokens, the same words

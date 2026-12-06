@@ -32,7 +32,7 @@ def _text(value):
 
 def _snippet(message):
     """The first plain-text part, cut to SNIPPET characters."""
-    for part in message.walk() if message.is_multipart() else [message]:
+    for part in message.walk():  # a message without parts walks over itself
         if part.get_content_type() == "text/plain" and not part.get_filename():
             payload = part.get_payload(decode=True) or b""
             charset = part.get_content_charset() or "utf-8"
@@ -51,8 +51,8 @@ def parse_message(raw, school_markers=()):
     to_fields = " ".join(_text(message.get(h)) for h in ("To", "Delivered-To", "X-Forwarded-To", "X-Forwarded-For"))
     haystack = f"{to_fields} {address}".casefold()
     try:
-        when = parsedate_to_datetime(message.get("Date")) if message.get("Date") else None
-    except (TypeError, ValueError):
+        when = parsedate_to_datetime(message.get("Date"))
+    except (TypeError, ValueError):  # a missing date is refused like a broken one
         when = None
     return {
         "from_name": name or address,
@@ -102,22 +102,6 @@ def read_recent(user, app_password, since, school_markers=(), host=IMAP_HOST, im
             client.logout()
         except Exception:  # the connection may already be closed
             pass
-
-
-def morning_section(messages, max_each=3):
-    """The mail lines of the briefing: per box, people first, newsletters only counted."""
-    lines = []
-    for box, label in (("gmail", "Gmail"), ("scuola", "Outlook (scuola)")):
-        mine = [m for m in messages if m["box"] == box]
-        if not mine:
-            continue
-        people = [m for m in mine if not m["newsletter"]]
-        line = f"{label}: {len(mine)} nuove"
-        if len(mine) != len(people):
-            line += f" ({len(mine) - len(people)} newsletter)"
-        lines.append(line + ".")
-        lines.extend(f"• {m['from_name']}: {m['subject']}" for m in people[:max_each])
-    return lines
 
 
 def for_the_model(messages):
