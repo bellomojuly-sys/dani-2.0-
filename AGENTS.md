@@ -35,6 +35,7 @@ Objectives already closed in code but not understood (D-A on M01–M03, F2, F3) 
 ## Scope rules
 
 - Step IDs are numbered in build order (`D2-024`, `D2-025`, …), with no letter suffixes; done IDs never change. **Build only the active step.** A new idea becomes a proposed new row in `docs/ROADMAP.md`, inserted where it belongs: only the ⬜ steps after it are renumbered, and the change goes in the "Changes" table. Not code.
+- **Every idea Giulia adds is on Notion at once (her rule, 2 Dec 2026).** In the same session the new row goes in `docs/ROADMAP.md`, the agent also adds it to the "Prossimi step" table of the Notion roadmap page and creates its task in the Tasks database (template below, Status `Not Started`). Never only in the repo. If Notion is not available, say so and list what is still to copy.
 - One new concept per microphase.
 - Python first for the back-end. One agent.
 - In scope for Sprint 3 (V5, in this order): Notion read (M05), Google Calendar read via a service account (M06), rules in the system prompt and a FastAPI chat endpoint (M07), preview → yes → write on calendar and Notion (M08), the first Dani's PWA front-end in `web/`, Whisper and Render (M09). Not yet in Dani's code: anything in the "Later" section of `docs/ROADMAP.md` (database, memory, MCP, supervisor, specialist agents). (This is about Dani's product code. Updating Giulia's Notion pages as part of this workflow is a different thing and is required, see below.)
