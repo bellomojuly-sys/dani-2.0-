@@ -301,8 +301,8 @@ def _still_to_plan(tasks, week_events, ratio=1.0):
     that the week's calendar does not already hold (her 3 Dec: "AMEXIO a
     lezione · BE-17b" on Monday is BE-17b, do not plan it again). A task with
     an estimate keeps what the calendar does not cover; one without an
-    estimate is planned only if no event of the week names it (same code, or
-    its title). An estimate is first multiplied by ``ratio``, how much longer
+    estimate is always kept, and plan_week leaves it out of each week whose
+    calendar names it (same code, or its title). An estimate is first multiplied by ``ratio``, how much longer
     (or shorter) her tasks of this project really take (D2-122).
 
     D2-123: a task whose page has sub-phases (to-dos) becomes one entry per
@@ -311,13 +311,13 @@ def _still_to_plan(tasks, week_events, ratio=1.0):
     their share and what the calendar covers is taken from the first ones."""
     left = []
     for task in tasks:
-        covering = [event for event in week_events if covers(event, task)]
         open_steps = [step for step in task.steps if not step.done]
         if task.duration_minutes is None:
-            if not covering:
-                left.append([task, None, open_steps[0].text if open_steps else None])
+            # D2-130: kept here; plan_week skips it only in the weeks whose calendar names it.
+            left.append([task, None, open_steps[0].text if open_steps else None])
             continue
-        done = sum(int((event.end - event.start).total_seconds() // 60) for event in covering)
+        done = sum(int((event.end - event.start).total_seconds() // 60)
+                   for event in week_events if covers(event, task))
         estimate = round(task.duration_minutes * ratio)
         if not open_steps:
             if estimate - done > 0:
