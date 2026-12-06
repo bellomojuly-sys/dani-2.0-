@@ -8,7 +8,9 @@ were not in it. Now a plan is one PlanProposal:
     appointments, gym) and the new blocks marked with 🆕;
   - on top, a verdict computed by code, never by the model: "Tranquilla,
     riesci a fare tutto" only when no block of the plan has a warning and the
-    forecast (D2-065) has no deadline at risk or past; otherwise what is wrong;
+    forecast (D2-065) has no review at risk; a block with a warning is the only
+    "⚠️ Attenta" (6 Dec: a portfolio review that does not fit is one calm line
+    at the end, review_note);
   - one "Conferma tutto" that creates every block (server.py).
 
 D2-074: the model's reasoning (what is behind, where to focus and why, what
@@ -23,11 +25,13 @@ from datetime import datetime
 
 from pydantic import BaseModel
 
-from forecast import _hours
 from propose import BlockProposal
 
 WEEKDAYS = ["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"]
 TITLE_CHARS = 32
+# Her 6 Dec screenshot: "Betsy · G01 One agent — 5 · Gli…" does not say what to do.
+# Lines in the plan keep this much of a title; Telegram wraps them.
+LINE_TITLE_CHARS = 64
 REASONING_CHARS = 2000  # the reasoning never takes the whole message: the days still show
 MESSAGE_CHARS = 3800  # Telegram refuses a message over 4096 characters
 CUT_DAYS = "… (il resto del piano lo vedi nell'app)"
@@ -75,24 +79,52 @@ def short_title(title, limit=TITLE_CHARS):
     return title if len(title) <= limit else title[: limit - 1].rstrip() + "…"
 
 
-def verdict(blocks, forecast_rows, forecast_error=None):
-    """(fine, sentence): the code's answer to "do I manage everything?"."""
-    problems = []
+def verdict(blocks, forecast_rows=(), forecast_error=None):
+    """(fine, sentence): the code's answer to "does this plan hold?".
+
+    Her 6 Dec: the deadlines are hers, an order for her head, not an alarm, and
+    "se questa settimana è G02, perché mi parla di G03?". So the line on top is
+    only about the plan's own blocks (a block on a shift, after 16:00…); the
+    portfolio reviews, which are official, get one calm line at the end
+    (review_note) and only keep "Tranquilla" from being said."""
     flagged = sum(1 for block in blocks if block.warnings)
     if flagged:
-        problems.append(f"{flagged} {'blocco ha' if flagged == 1 else 'blocchi hanno'} un problema (segnato ⚠)")
-    for row in forecast_rows:
-        what = ", ".join(short_title(title) for title in row["titles"][:2])
-        if row["status"] == "scaduta":
-            problems.append(f"{what} è già scaduto")
-        elif row["status"] == "a rischio":
-            problems.append(f"entro il {row['deadline'][8:10]}/{row['deadline'][5:7]} ({what}) "
-                            f"mancano {_hours(row['missing_minutes'])}")
-    if problems:
-        return False, "⚠️ Attenta: " + "; ".join(problems) + "."
+        return False, (f"⚠️ Attenta: {flagged} {'blocco ha' if flagged == 1 else 'blocchi hanno'} "
+                       "un problema (segnato ⚠).")
     if forecast_error:
         return True, "✅ Il piano non ha conflitti (le scadenze non le ho potute controllare)."
+    if any(row["status"] in ("a rischio", "scaduta") for row in forecast_rows):
+        return True, "✅ Il piano non ha conflitti."
     return True, "✅ Tranquilla, riesci a fare tutto."
+
+
+def _hours_it(minutes):
+    """37.5 h → "37,5 h": Italian, as she reads it."""
+    return f"{minutes / 60:.1f}".rstrip("0").rstrip(".").replace(".", ",") + " h"
+
+
+def review_note(forecast_rows):
+    """One calm line per official portfolio review that does not fit, at the end
+    of the plan: what stays out, by its codes, and that the work goes in order
+    (D2-116: before a review as much as possible is ready, within her limits).
+    Soft deadlines never reach this (forecast marks them "oltre")."""
+    from week_review import CODE
+
+    lines = []
+    for row in forecast_rows:
+        if row["status"] not in ("a rischio", "scaduta"):
+            continue
+        day = f"{row['deadline'][8:10]}/{row['deadline'][5:7]}"
+        # The first code of each title ("G03 Measure (V1 · check)" is G03, not V1).
+        firsts = [CODE.findall(title)[:1] for title in row["titles"]]
+        names = sorted({found[0] for found in firsts if found}) or [short_title(t) for t in row["titles"][:2]]
+        what = ", ".join(names)
+        if row["status"] == "scaduta":
+            lines.append(f"📌 Review portfolio {day}: passata, {what} non era finito.")
+        else:
+            lines.append(f"📌 Review portfolio {day}: si va in ordine, ci arrivi con quello che entra; "
+                         f"di {what} restano fuori circa {_hours_it(row['missing_minutes'])}.")
+    return "\n".join(lines)
 
 
 def _day_label(day):
@@ -147,31 +179,40 @@ def plan_reasoning(arguments, text=""):
     return reasoning
 
 
-def describe_plan(blocks, events, verdict_line, reasoning=""):
-    """The whole plan as one message: reasoning, verdict, then each day of the plan."""
-    days = sorted({block.start.date() for block in blocks})
+def describe_plan(blocks, events, verdict_line, reasoning="", days=None, note=""):
+    """The whole plan as one message: reasoning, verdict, each day, then ``note``.
+
+    ``days`` are the days to show (her 6 Dec: "la settimana organizzata in
+    blocchi" — Sunday's message shows Monday to Saturday, a day with nothing
+    says "libero"); by default the days that have a block."""
+    days = sorted(days) if days is not None else sorted({block.start.date() for block in blocks})
     head = ([reasoning, ""] if reasoning else []) + [verdict_line]
+    tail = ["", note] if note else []
     lines = []
     for day in days:
         lines += ["", _day_label(day)]
         whole_day = [event for event in events if event.all_day and event.start.date() <= day < event.end.date()]
-        lines += [f"tutto il giorno · {short_title(event.title)}" for event in whole_day]
-        rows = [(event.start, f"{event.start:%H:%M}–{event.end:%H:%M} {short_title(event.title)}", [])
+        lines += [f"tutto il giorno · {short_title(event.title, LINE_TITLE_CHARS)}" for event in whole_day]
+        rows = [(event.start, f"{event.start:%H:%M}–{event.end:%H:%M} {short_title(event.title, LINE_TITLE_CHARS)}", [])
                 for event in events if not event.all_day and event.start.date() == day]
-        rows += [(block.start, f"{block.start:%H:%M}–{block.end:%H:%M} 🆕 {short_title(block.title)}", block.warnings)
+        rows += [(block.start,
+                  f"{block.start:%H:%M}–{block.end:%H:%M} 🆕 {short_title(block.title, LINE_TITLE_CHARS)}",
+                  block.warnings)
                  for block in blocks if block.start.date() == day]
+        if not whole_day and not rows:
+            lines.append("libero")
         for _, line, warnings in sorted(rows, key=lambda row: row[0]):
             lines.append(line)
             lines += [f"   ⚠ {warning}" for warning in warnings]
-    text = "\n".join(head + lines)
+    text = "\n".join(head + lines + tail)
     if len(text) <= MESSAGE_CHARS:
         return text
-    # Too long for one Telegram message: keep the reasoning and the verdict whole,
-    # keep as many day lines as fit, and say where the rest is.
-    room = MESSAGE_CHARS - len("\n".join(head)) - len(CUT_DAYS) - 2
+    # Too long for one Telegram message: keep the reasoning, the verdict and the
+    # note whole, keep as many day lines as fit, and say where the rest is.
+    room = MESSAGE_CHARS - len("\n".join(head + tail)) - len(CUT_DAYS) - 2
     kept = []
     for line in lines:
         if len("\n".join(kept + [line])) > room:
             break
         kept.append(line)
-    return "\n".join(head + kept + ["", CUT_DAYS])
+    return "\n".join(head + kept + ["", CUT_DAYS] + tail)

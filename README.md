@@ -54,6 +54,7 @@ A terminal program where one LLM chooses between three Python tools and returns 
 | 2026-11-30 | When I say I finished something, Dani marks those tasks Done in Notion at once and shows "Annulla" (my choice b); every other write still waits for my Conferma | One field, my own tasks, read back, fully reversible: a wrong guess costs one tap. Full text: `docs/DECISION-LOG-D2-079-mark-done.md` |
 | 2026-12-03 | The week is planned by hours per project (Competenze at least 7 h, AMEXIO 6 h, Betsy 6 h), Monday to Saturday, by deterministic code; the other tasks get only the time left | One 60-minute block per task in the first free hole gave my priorities one hour each and filled next week with Dani tasks. Hours per project are how I think about my week; the split by context comes next (D2-115). Full text: `docs/DECISION-LOG-D2-092-week-budgets.md` |
 | 2026-11-30 | Dani may search and read everything I share with its Notion integration, not only an allow-list | The sharing in Notion is the boundary I already control; read-only; an id is accepted only if search returned it. Full text: `docs/DECISION-LOG-D2-085-whole-notion.md` |
+| 2026-12-06 | A portfolio review that does not fit is one calm line at the end of a plan, never the "⚠️ Attenta" on top; the top line speaks only of the plan's own blocks | Her 6 Dec: "se questa settimana è G02, perché mi parla di G03?"; the reviews stay official (`docs/DECISION-LOG-D2-128-review-note.md`) |
 
 ## How to run
 

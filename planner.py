@@ -66,6 +66,12 @@ def is_work_event(event):
     return any(word in name for word in WORK_CALENDAR_WORDS)
 
 
+def on_quarter(moment):
+    """The first quarter of an hour at or after ``moment`` (14:36 → 14:45)."""
+    moment = moment.replace(second=0, microsecond=0)
+    return moment + timedelta(minutes=-moment.minute % QUARTER)
+
+
 def free_slots(day, events):
     """Return the free (start, end) pairs of ``day`` inside the study window.
 
@@ -92,7 +98,8 @@ def free_slots(day, events):
     for start, end in busy:
         if start - cursor >= timedelta(minutes=MIN_BLOCK_MINUTES):
             slots.append((cursor, start))
-        cursor = max(cursor, end)
+        # Her 6 Dec screenshot: after an event ending at 14:36 the next block starts at 14:45.
+        cursor = max(cursor, on_quarter(end))
     if window_end - cursor >= timedelta(minutes=MIN_BLOCK_MINUTES):
         slots.append((cursor, window_end))
     return slots
@@ -279,7 +286,10 @@ def _take(slots, wanted, minimum):
         length = int((end - start).total_seconds() // 60)
         if length < minimum:
             continue
-        block_end = start + timedelta(minutes=min(wanted, length))
+        taken = min(wanted, length)
+        if taken // QUARTER * QUARTER >= max(minimum, QUARTER):
+            taken = taken // QUARTER * QUARTER  # a block ends on a quarter of an hour too
+        block_end = start + timedelta(minutes=taken)
         if end - block_end >= timedelta(minutes=MIN_BLOCK_MINUTES):
             slots[index] = (block_end, end)
         else:
@@ -325,14 +335,35 @@ def _still_to_plan(tasks, week_events, ratio=1.0):
                 left.append([task, estimate - done, None])
             continue
         total = sum(step_weight(step.text) for step in task.steps)
+        mine = []
         for step in open_steps:
             # In quarters of an hour (her 6 Dec screenshot: 13:00–14:36 is not a time she plans with).
             share = max(QUARTER, round(estimate * step_weight(step.text) / total / QUARTER) * QUARTER)
             taken = min(done, share)
             done -= taken
             if share - taken > 0:
-                left.append([task, share - taken, step.text])
+                mine.append([task, share - taken, step.text, []])
+        left += _join_short(mine)
     return left
+
+
+def _join_short(entries):
+    """Sub-phases with less than an hour left are joined to the next one (the
+    last to the one before), so a block is never a 30-minute scrap (her 6 Dec
+    screenshot: G01 "— 5" 12:00–12:30 and "— 6" 14:00–14:30). The joined
+    entry keeps the first step as its ``step`` and lists the others after it."""
+    joined = []
+    for entry in entries:
+        if joined and joined[-1][1] < MIN_PROJECT_BLOCK_MINUTES:
+            joined[-1][1] += entry[1]
+            joined[-1][3] += [entry[2]]
+        else:
+            joined.append(entry)
+    if len(joined) > 1 and joined[-1][1] < MIN_PROJECT_BLOCK_MINUTES:
+        last = joined.pop()
+        joined[-1][1] += last[1]
+        joined[-1][3] += [last[2]] + last[3]
+    return joined
 
 
 STEP_TITLE_CHARS = 60
@@ -340,9 +371,10 @@ STEP_TITLE_CHARS = 60
 
 def _block_title(entry):
     """"Betsy · G02 MCP + RAG — Studio: host, client e server MCP…" (D2-123)."""
-    task, _, step = entry
+    task, _, step = entry[:3]
     if not step:
         return task.title
+    step = " + ".join([step] + list(entry[3] if len(entry) > 3 else []))
     step = step if len(step) <= STEP_TITLE_CHARS else step[:STEP_TITLE_CHARS - 1].rstrip() + "…"
     return f"{task.title} — {step}"
 

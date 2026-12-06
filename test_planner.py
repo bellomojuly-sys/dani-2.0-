@@ -504,6 +504,31 @@ def test_no_block_before_the_earliest_start():
     assert [b.start.date() for b in plan["blocks"]] == [date(2026, 12, 8)]
 
 
+def test_sub_phases_with_less_than_an_hour_are_joined_never_a_30_minute_scrap():
+    """Her 6 Dec screenshot: G01 "— 5" 12:00–12:30 and "— 6" 14:00–14:30. Four
+    steps of 30 minutes become two blocks of an hour, each naming both steps."""
+    steps = [Step(text=f"{n} · passo") for n in range(1, 5)]
+    g01 = Task(id="g01", title="Betsy · G01", status="In Progress", duration_minutes=120, steps=steps)
+    plan = plan_week([g01], [], date(2026, 12, 6), budgets=(("Betsy", 2),), keep_working=False)
+    assert [(b.step, int((b.end - b.start).total_seconds() // 60)) for b in plan["blocks"]] == [
+        ("1 · passo", 60), ("3 · passo", 60)]
+    assert plan["blocks"][0].title == "Betsy · G01 — 1 · passo + 2 · passo"
+
+
+def test_a_short_last_sub_phase_goes_with_the_one_before():
+    steps = [Step(text=name) for name in ("a", "b", "c")]
+    g01 = Task(id="g01", title="Betsy · G01", status="In Progress", duration_minutes=90, steps=steps)
+    plan = plan_week([g01], [], date(2026, 12, 6), budgets=(("Betsy", 2),), keep_working=False)
+    assert [(b.title, int((b.end - b.start).total_seconds() // 60)) for b in plan["blocks"]] == [
+        ("Betsy · G01 — a + b + c", 90)]
+
+
+def test_after_an_event_that_ends_at_14_36_the_free_time_starts_at_14_45():
+    """Her 6 Dec screenshot: a block 14:36–16:00 glued to an old 13:00–14:36 block."""
+    old = Event(calendar="studio", title="Betsy · G02", start=_at(MONDAY, 13), end=_at(MONDAY, 14, 36))
+    assert (_at(MONDAY, 14, 45), _at(MONDAY, END_HOUR)) in free_slots(MONDAY, [old])
+
+
 
 # --- D2-126: light days ---------------------------------------------------------------
 

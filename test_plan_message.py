@@ -7,7 +7,7 @@ import pytest
 
 from models import AMSTERDAM, Event
 from plan_message import (CUT_DAYS, MESSAGE_CHARS, REASONING_CHARS, describe_plan, plan_reasoning,
-                          short_title, verdict)
+                          review_note, short_title, verdict)
 from propose import BlockProposal
 
 
@@ -40,14 +40,40 @@ def test_two_flagged_blocks_use_the_plural():
     assert "2 blocchi hanno un problema" in verdict(blocks, [])[1]
 
 
-def test_a_deadline_at_risk_says_how_much_is_missing():
+def test_a_review_at_risk_is_no_alarm_on_top_and_no_tranquilla():
+    """Her 6 Dec: "se questa settimana è G02, perché mi parla di G03?" — the review stays out of the top line."""
     row = {**ROW_FINE, "status": "a rischio", "missing_minutes": 90}
-    assert verdict([block("A", 1, 10, 11)], [row]) == (False, "⚠️ Attenta: entro il 04/12 (Betsy) mancano 1.5 h.")
+    assert verdict([block("A", 1, 10, 11)], [row]) == (True, "✅ Il piano non ha conflitti.")
+    assert verdict([], [{**row, "status": "scaduta"}]) == (True, "✅ Il piano non ha conflitti.")
 
 
-def test_a_past_deadline_is_not_fine():
-    row = {**ROW_FINE, "status": "scaduta", "titles": ["Report", "Slide", "Terzo"]}
-    assert verdict([], [row]) == (False, "⚠️ Attenta: Report, Slide è già scaduto.")
+def test_a_review_that_does_not_fit_is_one_calm_line_with_codes_and_italian_hours():
+    row = {"deadline": "2026-12-18", "titles": ["Betsy · G03 Measure (V1 · check)"], "status": "a rischio",
+           "missing_minutes": 2250}
+    assert review_note([row]) == ("📌 Review portfolio 18/12: si va in ordine, ci arrivi con quello che entra; "
+                                  "di G03 restano fuori circa 37,5 h.")
+
+
+def test_a_passed_review_and_titles_without_codes_are_said_plainly():
+    row = {"deadline": "2026-12-18", "titles": ["Report", "Slide", "Terzo"], "status": "scaduta",
+           "missing_minutes": 0}
+    assert review_note([row]) == "📌 Review portfolio 18/12: passata, Report, Slide non era finito."
+
+
+@pytest.mark.parametrize("status", ["in linea", "stretta", "oltre"])
+def test_a_review_that_fits_or_a_soft_deadline_gives_no_note(status):
+    assert review_note([{**ROW_FINE, "status": status, "missing_minutes": 600}]) == ""
+
+
+def test_sundays_plan_shows_every_day_asked_a_free_one_too_and_the_note_last():
+    days = [at(7, 0).date(), at(8, 0).date()]
+    text = describe_plan([block("Betsy · G02", 7, 10, 12)], [], "✅ ok", days=days, note="📌 nota")
+    assert text == "✅ ok\n\nLun 7/12\n10:00–12:00 🆕 Betsy · G02\n\nMar 8/12\nlibero\n\n📌 nota"
+
+
+def test_a_block_line_keeps_the_title_she_needs_to_know_what_to_do():
+    title = "Betsy · G01 One agent — 5 · Gli strumenti del primo agente"
+    assert title in describe_plan([block(title, 7, 12, 13)], [], "✅ ok")
 
 
 def test_without_the_forecast_the_verdict_does_not_promise_the_deadlines():

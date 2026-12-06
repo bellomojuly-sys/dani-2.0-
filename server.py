@@ -33,7 +33,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from delete_events import PROPOSE_DELETE_SCHEMA, DeleteProposal, build_delete_proposal, describe_delete
-from plan_message import OldBlock, PlanProposal, describe_plan, describe_removal, plan_reasoning, verdict
+from plan_message import (OldBlock, PlanProposal, describe_plan, describe_removal, plan_reasoning, review_note,
+                          verdict)
 from week_review import describe_review, review_week
 from mail_client import by_priority, mail_priority
 from postpone import POSTPONE_SCHEMA, PostponeProposal, build_postpone, describe_postpone, say_day
@@ -675,7 +676,8 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
             plan = PlanProposal(id=uuid.uuid4().hex[:8], blocks=made, fine=fine, verdict=line, remove=remove)
             proposals[plan.id] = plan
             removal = describe_removal(remove)
-            text = describe_plan(made, period, line, reasoning + ("\n\n" + removal if removal else ""))
+            text = describe_plan(made, period, line, reasoning + ("\n\n" + removal if removal else ""),
+                                 note=review_note(rows["rows"]))
             return {"reply": text, "plan": plan.model_dump(mode="json"), "reads": turn["reads"]}
         if turn["task"] is not None:
             # The model asked for a new task: check it in code and show it. Nothing is written here.
@@ -1221,7 +1223,8 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
         head = "Il piano della settimana prossima."
         if hours:
             head += " Ore: " + " · ".join(f"{p} {h:g}" for p, h in hours["hours"].items()) + f" ({hours['reason']})."
-        tell(describe_plan(made, events, line, head),
+        week = [monday + timedelta(days=n) for n in range(6)]  # her 6 Dec: the whole week, Monday to Saturday
+        tell(describe_plan(made, events, line, head, days=week, note=review_note(rows["rows"])),
              [("Conferma tutto", f"c:{plan.id}"), ("Cambia qualcosa", f"m:{plan.id}")])
 
     def sunday_plan_sent(day):

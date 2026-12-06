@@ -1600,6 +1600,8 @@ def test_on_sunday_evening_next_weeks_plan_goes_once_and_her_yes_writes_every_bl
     plans = [(text, buttons) for text, buttons in tg.sent if text.startswith("Il piano della settimana prossima")]
     assert len(plans) == 1 and plans[0][1][0][0] == "Conferma tutto"
     assert "lunedì" in plans[0][0].casefold() or "lun" in plans[0][0].casefold()
+    # Her 6 Dec: the whole week, Monday to Saturday, a day without blocks too.
+    assert all(day in plans[0][0] for day in ("Lun 7/12", "Mar 8/12", "Gio 10/12", "Sab 12/12\nlibero"))
     app.state.tick(sunday + timedelta(minutes=20))
     assert sum(text.startswith("Il piano della settimana prossima") for text, _ in tg.sent) == 1  # once
     _post(http, {"callback_query": {"id": "q", "data": plans[0][1][0][1], "message": {"chat": {"id": 42}}}})
