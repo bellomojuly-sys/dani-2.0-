@@ -1208,7 +1208,7 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
     def send_sunday_plan(now):
         """Sunday evening: next week's blocks, day by day, with Conferma tutto. Her yes
         writes them all in the study calendar (title with the step, description, no notifications)."""
-        monday = now.date() + timedelta(days=1)
+        monday = now.date() + timedelta(days=7 - now.weekday())  # the coming Monday (tomorrow on Sunday)
         made, hours = week_plan(monday)
         if not made:
             tell("Per la settimana prossima non ho blocchi da proporti.")
@@ -1366,6 +1366,14 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
             text = update["text"]
             if text.strip() == "/start":
                 tell("Eccomi, July. Scrivimi o mandami un vocale: la giornata, un piano, come stai.")
+                return {"ok": True}
+            if text.strip().casefold() in ("/settimana", "piano settimana"):
+                # Her 6 Dec: "fammi arrivare il nuovo messaggio" — Sunday's plan on demand,
+                # for the coming week, the same message and the same Conferma tutto.
+                try:
+                    send_sunday_plan(live.clock())
+                except Exception as failure:
+                    tell(f"Non riesco a preparare il piano della settimana ({type(failure).__name__}).")
                 return {"ok": True}
         if waiting_time:
             # D2-121: right after "quanto ci hai messo?", a message that is a duration is the

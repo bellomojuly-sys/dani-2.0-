@@ -40,3 +40,9 @@ Il piano free di Render ha 750 ore al mese: un mese sempre acceso ne usa ~720.
 - Sveglia posticipata (Comando iPhone, `docs/WAKE-SHORTCUT.md`): i messaggi
   arrivano su Telegram.
 - Con Telegram attivo ntfy non serve più (puoi togliere `NTFY_TOPIC`).
+
+## The week's plan on demand (6 Dec)
+
+Write `/settimana` (or "piano settimana") to Dani on Telegram: it sends at once
+the plan of the coming week (from next Monday; on Sunday, from tomorrow), the
+same message as Sunday's at 18:00, with Conferma tutto.

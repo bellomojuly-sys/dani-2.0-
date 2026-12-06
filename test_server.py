@@ -1610,6 +1610,22 @@ def test_on_sunday_evening_next_weeks_plan_goes_once_and_her_yes_writes_every_bl
     assert created[1][2] == "ID: G02\nFase: Build: server\nFatto quando: server MCP con test verdi"
 
 
+def test_settimana_on_telegram_sends_the_coming_weeks_plan_at_once(tmp_path):
+    """Her 6 Dec: the Sunday message on demand, after it was already sent once."""
+    wednesday = datetime(2026, 12, 9, 11, 0, tzinfo=AMSTERDAM)
+    g02 = Task(id="g02", title="Betsy · G02", status="Not Started", duration_minutes=3000)
+    live = Live(lambda: [g02], lambda start, end: [], lambda *a: {"ok": False, "reason": "x", "priority": None},
+                clock=lambda: wednesday)
+    live.refresh("all")
+    tg = FakeTelegram()
+    app = create_app(live, lambda task_id: None, None, None, None, str(tmp_path / "s.json"), web_dir=None,
+                     telegram=tg, create_block=lambda *a: "id")
+    _post(TestClient(app), {"message": {"chat": {"id": 42}, "text": "/settimana"}})
+    plans = [(text, buttons) for text, buttons in tg.sent if text.startswith("Il piano della settimana prossima")]
+    assert len(plans) == 1 and plans[0][1][0][0] == "Conferma tutto"
+    assert "Lun 14/12" in plans[0][0] and "Sab 19/12" in plans[0][0]  # the coming week, not this one
+
+
 def test_the_page_never_gets_a_plan_made_on_an_old_calendar_read(tmp_path):
     """6 Dec: proposals were drawn over events she had moved in the night. The
     state re-reads the calendar when the last good read is older than 3 minutes."""
