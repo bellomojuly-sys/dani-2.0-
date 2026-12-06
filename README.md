@@ -173,6 +173,7 @@ Full roadmap with every microphase: [`docs/ROADMAP.md`](docs/ROADMAP.md). Study 
 | D2-091 | The week plan comes with the evening check-in only on Sunday | 🟡 1 Dec — built |
 | D2-092 | The week by project budgets: Monday to Saturday, Competenze 7 h, AMEXIO 6 h, Betsy 6 h (hours already in the calendar count), the other tasks only in the time left | 🟡 3 Dec — built |
 | D2-098 | Competence map: each measured area shows its sub-topic scores as bars | ✅ 2 Dec |
+| D2-129 | Code review of everything built: Settings no longer wipes rejected blocks and postponed tasks; one yes at a time (no double blocks); the background loop survives an error; clear errors on network timeouts and Gmail; secrets compared in constant time | 🟡 6 Dec — built, her walk-through pending |
 | D2-072 | Calendar page like Google Calendar: day / 3 days / week / month, any week, drag to move (preview → yes), event card | Built 🟡 26 Nov |
 | D2-054 | Whisper live; phone audio sent as `.m4a` | Done 23 Nov |
 | D2-038 | Online on Render | After the demo (secrets on Render) |
@@ -218,7 +219,7 @@ Every closed microphase can be traced to one commit and checked from the termina
 | D2-055 | `ff6ee81` | Notion unchanged after a task proposal; created with read-back after yes; empty title, unknown area and a second Confirm refused | `-k "task_proposal or create_task or propose_task"` |
 | D2-098 | `5f45920` | Sub-scores reach the page in the order of the file, a 0 stays 0; out-of-range, unnamed and unmeasured sub-scores refused | `-k "competences"` (20) |
 
-All 305 tests: `python3 -m pytest -v`. The tests never call the real API; `python3 main.py`, `python3 server.py` and `python3 evals.py` are the only live runs.
+All 774 tests: `python3 -m pytest -v`. The tests never call the real API; `python3 main.py`, `python3 server.py` and `python3 evals.py` are the only live runs.
 
 Coverage and mutation testing (D2-020a) need the dev tools in
 `requirements-dev.txt` (`pip install -r requirements-dev.txt`):

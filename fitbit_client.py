@@ -32,8 +32,8 @@ def _post_token(client_id, client_secret, form, opener):
             answer = json.loads(response.read())
     except error.HTTPError as failure:
         raise RuntimeError(f"Fitbit refused the token request (HTTP {failure.code})") from None
-    except error.URLError as failure:
-        raise RuntimeError(f"Fitbit could not be reached: {failure.reason}") from None
+    except OSError as failure:  # URLError, and a timeout or reset while reading the answer
+        raise RuntimeError(f"Fitbit could not be reached: {getattr(failure, 'reason', failure)}") from None
     if "access_token" not in answer or "refresh_token" not in answer:
         raise RuntimeError("Fitbit answered without tokens")
     return answer
@@ -55,8 +55,8 @@ def _get(access_token, path, opener):
             return json.loads(response.read())
     except error.HTTPError as failure:
         raise RuntimeError(f"Fitbit answered HTTP {failure.code}") from None
-    except error.URLError as failure:
-        raise RuntimeError(f"Fitbit could not be reached: {failure.reason}") from None
+    except OSError as failure:  # URLError, and a timeout or reset while reading the answer
+        raise RuntimeError(f"Fitbit could not be reached: {getattr(failure, 'reason', failure)}") from None
 
 
 def day_summary(access_token, day, opener=request.urlopen):

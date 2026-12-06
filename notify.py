@@ -56,5 +56,5 @@ def send_ntfy(topic, title, text, server=DEFAULT_SERVER, click=None, token=None,
             return response.status
     except error.HTTPError as failure:
         raise RuntimeError(f"ntfy answered HTTP {failure.code}") from None
-    except error.URLError as failure:
-        raise RuntimeError(f"ntfy could not be reached: {failure.reason}") from None
+    except OSError as failure:  # URLError, and a timeout or reset while reading the answer
+        raise RuntimeError(f"ntfy could not be reached: {getattr(failure, 'reason', failure)}") from None

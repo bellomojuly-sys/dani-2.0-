@@ -30,8 +30,8 @@ def send(method, url, headers, body=None, opener=request.urlopen, timeout=20):
     except error.HTTPError as failure:
         detail = failure.read().decode(errors="replace")[:200]
         raise MemoryStoreError(f"memory answered HTTP {failure.code}: {detail}") from None
-    except error.URLError as failure:
-        raise MemoryStoreError(f"memory could not be reached: {failure.reason}") from None
+    except OSError as failure:  # URLError, and a timeout or reset while reading the answer
+        raise MemoryStoreError(f"memory could not be reached: {getattr(failure, 'reason', failure)}") from None
 
 
 class Memory:

@@ -65,9 +65,17 @@ def parse_message(raw, school_markers=()):
     }
 
 
-def read_recent(user, app_password, since, school_markers=(), host=IMAP_HOST, imap=imaplib.IMAP4_SSL, limit=MAX_MESSAGES):
-    """Mail received since ``since`` (a datetime), newest first, read-only."""
-    client = imap(host)
+def read_recent(user, app_password, since, school_markers=(), host=IMAP_HOST, imap=imaplib.IMAP4_SSL, limit=MAX_MESSAGES,
+                timeout=20):
+    """Mail received since ``since`` (a datetime), newest first, read-only.
+
+    Review 6 Dec: with a timeout, and a network failure is a RuntimeError like a
+    refused login. Before, Gmail not answering could hold the Home page forever,
+    and a connection error reached the page as a 500."""
+    try:
+        client = imap(host, timeout=timeout)
+    except OSError as failure:
+        raise RuntimeError(f"Gmail could not be reached: {type(failure).__name__}") from None
     try:
         client.login(user, app_password)
         client.select("INBOX", readonly=True)  # EXAMINE: nothing changes in her mailbox
@@ -87,6 +95,8 @@ def read_recent(user, app_password, since, school_markers=(), host=IMAP_HOST, im
         return messages
     except imaplib.IMAP4.error as failure:
         raise RuntimeError(f"Gmail refused the login or the search: {type(failure).__name__}") from None
+    except OSError as failure:  # a timeout or a reset in the middle of the reading
+        raise RuntimeError(f"Gmail stopped answering: {type(failure).__name__}") from None
     finally:
         try:
             client.logout()

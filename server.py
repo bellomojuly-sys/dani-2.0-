@@ -70,6 +70,7 @@ from wake import snooze_messages, stopped_message
 from memory_store import reaction_summary
 from fitbit_client import authorize_url
 import hashlib
+import hmac
 from telegram_client import read_update
 from wake_call import Morning, new_question, twiml_done, twiml_question, wake_time_today
 from urllib.parse import parse_qsl
@@ -182,6 +183,12 @@ def _local_time(iso):
 TIME_BUTTONS = (("30 min", 30), ("1 h", 60), ("2 h", 120), ("3 h", 180), ("4 h", 240))
 
 PLAN_WORDS = ("pianific", "organizz", "rifammi la settimana", "rifai la settimana")
+
+
+def same_secret(given, expected):
+    """Review 6 Dec: a PIN or a webhook secret, compared in constant time, so the
+    time of the answer never tells how many first characters were right."""
+    return given is not None and hmac.compare_digest(str(given).encode(), str(expected).encode())
 
 
 def asks_for_a_plan(message):
@@ -319,7 +326,7 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
         return forecast_cache
 
     def check_pin(x_dani_pin: str | None = Header(default=None)):
-        if pin and x_dani_pin != pin:
+        if pin and not same_secret(x_dani_pin, pin):
             raise HTTPException(status_code=401, detail="PIN mancante o sbagliato")
 
     app = FastAPI(title="Dani")
@@ -453,13 +460,13 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
 
     @api.put("/settings")
     def put_settings(body: SettingsBody):
-        current = settings()
-        updated = UserSettings(
-            context=body.context,
-            cycle=body.cycle,
-            tickable_calendars=[name.strip() for name in body.tickable_calendars if name.strip()],
-            hidden_events=current.hidden_events,
-        )
+        # Only what the page edits changes: hidden events, rejected blocks and
+        # postponed tasks are kept as they are (a fresh UserSettings wiped the last two).
+        updated = settings().model_copy(update={
+            "context": body.context,
+            "cycle": body.cycle,
+            "tickable_calendars": [name.strip() for name in body.tickable_calendars if name.strip()],
+        })
         write_settings(updated, settings_path)
         # Her context must act now, not at the next background refresh: re-ask
         # the priority with the new context (update_priority already skips the
@@ -911,9 +918,18 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
         proposals[proposal.id] = proposal
         return {"reply": describe(proposal), "proposal": proposal.model_dump(mode="json")}
 
+    # Review 6 Dec: the endpoints run in worker threads, so two quick taps on
+    # "Conferma tutto" (the page and Telegram, or Telegram twice) could both find
+    # the same proposal and write its blocks twice. One yes at a time.
+    yes_lock = threading.Lock()
+
     @api.post("/confirm")
     def post_confirm(body: ProposalBody):
         """Her yes: apply one proposal, once, then read the calendar back."""
+        with yes_lock:
+            return apply_proposal(body)
+
+    def apply_proposal(body):
         proposal = proposals.get(body.id)
         if proposal is None:
             raise HTTPException(status_code=404, detail="proposta non trovata (già confermata o rifiutata)")
@@ -1056,6 +1072,10 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
     @api.post("/undo")
     def post_undo(body: ProposalBody):
         """D2-079 "Annulla": every task Dani marked Done goes back to its old status."""
+        with yes_lock:
+            return undo_done(body)
+
+    def undo_done(body):
         record = proposals.get(body.id)
         if not isinstance(record, DoneRecord):
             raise HTTPException(status_code=404, detail="niente da annullare")
@@ -1125,7 +1145,7 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
 
     async def twilio_form(request, secret):
         # Each refusal is printed (uvicorn's access log is off), so the Logs say why a call failed.
-        if caller is None or secret != caller["secret"]:
+        if caller is None or not same_secret(secret, caller["secret"]):
             print(f"twilio callback refused: unknown address {request.url.path.split('/')[-1]}")
             raise HTTPException(status_code=404)
         params = dict(parse_qsl((await request.body()).decode(), keep_blank_values=True))
@@ -1281,7 +1301,8 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
                         x_telegram_bot_api_secret_token: str = Header(default=None)):
         # D2-087: a plain def, so FastAPI runs it in a worker thread: a long answer (reads,
         # a plan) no longer blocks the server while Telegram waits.
-        if telegram is None or secret != telegram["secret"] or x_telegram_bot_api_secret_token != telegram["secret"]:
+        if telegram is None or not same_secret(secret, telegram["secret"]) \
+                or not same_secret(x_telegram_bot_api_secret_token, telegram["secret"]):
             raise HTTPException(status_code=404)
         update = read_update(payload)
         if update is None:
@@ -1461,13 +1482,13 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
         """Opened in her browser: the PIN in the address, because a link cannot send a header."""
         if fitbit is None:
             raise HTTPException(status_code=503, detail="Fitbit non configurato: mancano FITBIT_CLIENT_ID e FITBIT_CLIENT_SECRET")
-        if pin and key != pin:
+        if pin and not same_secret(key, pin):
             raise HTTPException(status_code=401, detail="PIN mancante: apri /fitbit/connect?key=IL_TUO_PIN")
         return RedirectResponse(authorize_url(fitbit.client_id, fitbit.redirect_uri, fitbit_state()))
 
     @app.get("/fitbit/callback", include_in_schema=False)
     def fitbit_callback(code: str = "", state: str = ""):
-        if fitbit is None or not code or state != fitbit_state():
+        if fitbit is None or not code or not same_secret(state, fitbit_state()):
             raise HTTPException(status_code=400, detail="collegamento Fitbit non valido: riparti da /fitbit/connect")
         try:
             fitbit.connect(code, fitbit.redirect_uri)
@@ -1507,9 +1528,13 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
     return app
 
 
-def refresh_forever(live, settings_path, sleep=time.sleep, seconds=REFRESH_SECONDS, after=None):  # pragma: no cover
+def refresh_forever(live, settings_path, sleep=time.sleep, seconds=REFRESH_SECONDS, after=None):
     """The background loop: re-read the sources, then ``after()`` (token
-    totals, life page, focus, diary).
+    totals, life page, focus, diary, the minute clock).
+
+    Review 6 Dec: any error in one round is printed and the loop goes on. Before,
+    one unexpected error (a network timeout, say) ended the thread in silence,
+    and with it every reminder and the morning briefing until the next restart.
 
     D2-068: the model priority is no longer asked here. Render free restarts
     after every sleep, and each restart re-asked it (about 15,000 tokens a
@@ -1517,9 +1542,12 @@ def refresh_forever(live, settings_path, sleep=time.sleep, seconds=REFRESH_SECON
     (deadline, label, next action); the model is asked only on her action:
     saving Settings or "Riordina con Dani" (POST /api/priority)."""
     while True:
-        live.refresh("all")
-        if after is not None:
-            after()
+        try:
+            live.refresh("all")
+            if after is not None:
+                after()
+        except Exception as failure:
+            print(f"refresh round failed: {failure!r}")
         sleep(seconds)
 
 

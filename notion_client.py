@@ -49,8 +49,8 @@ def send_json(method, url, headers, body, opener=request.urlopen, timeout=20):
     except error.HTTPError as failure:
         detail = failure.read().decode(errors="replace")[:300]
         raise RuntimeError(f"Notion answered HTTP {failure.code}: {detail}") from None
-    except error.URLError as failure:
-        raise RuntimeError(f"Notion could not be reached: {failure.reason}") from None
+    except OSError as failure:  # URLError, and a timeout or reset while reading the answer
+        raise RuntimeError(f"Notion could not be reached: {getattr(failure, 'reason', failure)}") from None
 
 
 def post_json(url, headers, body, opener=request.urlopen, timeout=20):
@@ -168,7 +168,8 @@ def query_done_times(token, database_id, http=post_json):
         {"property": "Status", "select": {"equals": "Done"}},
         {"property": "Estimated Time", "number": {"is_not_empty": True}},
         {"property": "Actual Time", "number": {"is_not_empty": True}},
-    ]}, "page_size": 100}
+    ]}, "sorts": [{"timestamp": "last_edited_time", "direction": "descending"}], "page_size": 100}
+    # Review 6 Dec: one page of 100 rows, so the newest ones: her estimates learn from her recent work.
     answer = http(f"{API}/databases/{database_id}/query", _headers(token), body)
     samples = []
     for page in answer.get("results", []):

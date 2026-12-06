@@ -54,7 +54,8 @@ def test_read_recent_opens_the_inbox_read_only_and_never_marks_as_read():
     old = raw("Vecchio <v@x.it>", "Vecchia", date="Sun, 23 Nov 2026 08:00:00 +0100")
     new = raw("Gianluca <g@bar.it>", "Sito")
 
-    def imap(host):
+    def imap(host, timeout=None):
+        assert timeout == 20  # Review 6 Dec: Gmail never holds the page forever
         box.append(FakeIMAP(host, [old, new]))
         return box[0]
 
@@ -74,7 +75,23 @@ def test_a_refused_login_is_a_clear_error():
             raise imaplib.IMAP4.error("AUTHENTICATIONFAILED")
 
     with pytest.raises(RuntimeError, match="refused"):
-        read_recent("me", "bad", datetime(2026, 11, 24, tzinfo=timezone.utc), imap=lambda host: Refusing(host, []))
+        read_recent("me", "bad", datetime(2026, 11, 24, tzinfo=timezone.utc), imap=lambda host, timeout=None: Refusing(host, []))
+
+
+def test_gmail_not_answering_is_a_clear_error_not_a_crash():
+    # Review 6 Dec: a network failure reached the page as a 500.
+    def unreachable(host, timeout=None):
+        raise TimeoutError("timed out")
+
+    class Hanging(FakeIMAP):
+        def fetch(self, message_id, parts):
+            raise ConnectionResetError("reset")
+
+    since = datetime(2026, 11, 24, tzinfo=timezone.utc)
+    with pytest.raises(RuntimeError, match="could not be reached"):
+        read_recent("me", "pw", since, imap=unreachable)
+    with pytest.raises(RuntimeError, match="stopped answering"):
+        read_recent("me", "pw", since, imap=lambda host, timeout=None: Hanging(host, [raw("A <a@b.it>", "x")]))
 
 
 def test_the_briefing_lists_people_first_per_box_and_only_counts_newsletters():

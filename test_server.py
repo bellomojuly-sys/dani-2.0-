@@ -12,7 +12,7 @@ from live import Live
 from models import AMSTERDAM
 from notion_client import task_from_page
 from server import create_app
-from store import read_settings
+from store import read_settings, write_settings
 from test_chat import FakeChat, FakeWhisper
 
 with open("fixtures/notion_query.json") as handle:
@@ -122,6 +122,17 @@ def test_settings_are_saved_and_keep_the_hidden_events(rig):
     assert saved.pop("priority_recalculated") is True
     assert rig.http.get("/api/settings").json() == saved
     assert rig.http.get("/api/state").json()["cycle"]["phase"] == "in arrivo"
+
+
+def test_saving_settings_keeps_rejected_blocks_and_postponed_tasks(rig):
+    # Review 6 Dec: saving the Settings page used to wipe these two lists.
+    rig.http.post("/api/block/reject", json={"task_id": TASKS[0].id})
+    current = read_settings(rig.path)
+    write_settings(current.model_copy(update={"postponed": {TASKS[1].id: date(2026, 11, 12)}}), rig.path)
+    rig.http.put("/api/settings", json={"context": "nuovo", "tickable_calendars": ["studio"]})
+    saved = read_settings(rig.path)
+    assert saved.rejected_blocks == [TASKS[0].id]
+    assert saved.postponed == {TASKS[1].id: date(2026, 11, 12)}
 
 
 def test_saving_a_new_context_reasks_the_priority_at_once(tmp_path):
@@ -644,6 +655,41 @@ def test_a_plan_from_the_chat_is_checked_on_the_whole_period_and_written_only_af
     assert created == ["Betsy · BT-003", "Lettura"]
     assert http.post("/api/confirm", json={"id": plan["id"]}).status_code == 404  # twice changes nothing more
     assert created == ["Betsy · BT-003", "Lettura"]
+
+
+def test_two_quick_yeses_on_the_same_plan_write_each_block_once(tmp_path):
+    # Review 6 Dec: a double tap (or the page and Telegram together) confirmed in two threads.
+    import threading
+    import time
+    from test_chat import ScriptedChat
+
+    rig = Rig(tmp_path)
+    created = []
+
+    def slow_create(title, start, end, description):
+        created.append(title)
+        time.sleep(0.2)  # Google is slow: the second yes arrives while the first is writing
+        return "id-" + title
+
+    plan = json.dumps({"reasoning": "prima Betsy", "blocks": [
+        {"title": "A", "start": "2026-11-11T10:00", "end": "2026-11-11T11:00"},
+        {"title": "B", "start": "2026-11-11T11:00", "end": "2026-11-11T12:00"}]})
+    chat = ScriptedChat([("", [("propose_plan", plan)])])
+    app = create_app(rig.live, rig.done.append, chat, None, None, rig.path, web_dir=None, create_block=slow_create)
+    plan_id = TestClient(app).post("/api/chat", json={"message": "pianifica", "history": []}).json()["plan"]["id"]
+    answers = []
+
+    def yes():
+        answers.append(TestClient(app).post("/api/confirm", json={"id": plan_id}).status_code)
+
+    first, second = threading.Thread(target=yes), threading.Thread(target=yes)
+    first.start()
+    time.sleep(0.05)
+    second.start()
+    first.join()
+    second.join()
+    assert created == ["A", "B"]
+    assert sorted(answers) == [200, 404]  # the second yes finds the plan already applied
 
 
 def test_a_broken_plan_from_the_model_writes_nothing(tmp_path):

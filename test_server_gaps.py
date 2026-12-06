@@ -5,6 +5,8 @@ fails, and that nothing is written when it should not be.
 """
 
 import json
+
+import pytest
 from datetime import timedelta
 from types import SimpleNamespace
 
@@ -472,3 +474,39 @@ def test_parcheggia_on_telegram_has_conferma_and_parks_on_the_button(tmp_path):
     assert card == "corso di ceramica" and buttons[0][0] == "Conferma"
     _post(http, {"callback_query": {"id": "q", "data": buttons[0][1], "message": {"chat": {"id": 42}}}})
     assert parked == ["corso di ceramica"] and tg.sent[-1][0].startswith("Parcheggiata in Parcheggio idee")
+
+
+def test_one_failed_round_does_not_stop_the_background_loop():
+    # Review 6 Dec: an unexpected error used to end the thread, and every reminder with it.
+    from server import refresh_forever
+
+    class Stop(BaseException):
+        pass
+
+    rounds = []
+
+    class FakeLive:
+        def refresh(self, source):
+            rounds.append(source)
+
+    def after():
+        if len(rounds) == 1:
+            raise TimeoutError("the network was slow")
+
+    naps = []
+
+    def sleep(seconds):
+        naps.append(seconds)
+        if len(naps) == 2:
+            raise Stop()
+
+    with pytest.raises(Stop):
+        refresh_forever(FakeLive(), "unused", sleep=sleep, seconds=60, after=after)
+    assert rounds == ["all", "all"] and naps == [60, 60]
+
+
+def test_same_secret_accepts_only_the_exact_secret():
+    from server import same_secret
+    assert same_secret("1234", "1234")
+    assert not same_secret("1235", "1234") and not same_secret("", "1234") and not same_secret(None, "1234")
+    assert not same_secret("pìn", "pin")  # non-ASCII is compared too, never a crash

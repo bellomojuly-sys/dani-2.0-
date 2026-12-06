@@ -251,8 +251,8 @@ def test_mail_search_failure_and_skipped_fetches():
 
     since = datetime(2026, 11, 24, tzinfo=timezone.utc)
     with pytest.raises(RuntimeError, match="search failed"):
-        read_recent("me", "pw", since, imap=lambda host: Box("NO"))
-    assert [m["subject"] for m in read_recent("me", "pw", since, imap=lambda host: Box())] == ["Ciao"]
+        read_recent("me", "pw", since, imap=lambda host, timeout=None: Box("NO"))
+    assert [m["subject"] for m in read_recent("me", "pw", since, imap=lambda host, timeout=None: Box())] == ["Ciao"]
 
 
 def test_memory_send_handles_get_without_body_and_empty_answers():
@@ -360,3 +360,52 @@ def test_a_mood_row_is_updated_in_place_and_a_row_without_a_day_is_skipped():
     rows = {"results": [{"id": "x", "properties": {"Day": {"date": None}, "Energy": {"number": 3},
                                                    "Sleep": {"number": None}, "Note": {"rich_text": []}}}]}
     assert query_mood("t", "db", date(2026, 11, 1), http=lambda url, h, body: rows) == {}
+
+
+# --- Review 6 Dec: a timeout while the answer is read ---------------------------------
+
+class SlowAnswer:
+    """The connection opens, then the answer never finishes: read() times out.
+    That is a TimeoutError (an OSError), not a URLError."""
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def read(self):
+        raise TimeoutError("timed out")
+
+
+def slow(req, timeout=None):
+    return SlowAnswer()
+
+
+def _every_client():
+    import fitbit_client, gcal_client, ical_client, memory_store, notify, notion_client, telegram_client, twilio_client
+    return {
+        "notion": lambda: notion_client.send_json("GET", "https://x", {}, None, opener=slow),
+        "gcal": lambda: gcal_client.send("GET", "https://x", "token", opener=slow),
+        "memory": lambda: memory_store.send("GET", "https://x", {}, opener=slow),
+        "telegram": lambda: telegram_client.call("token", "getMe", opener=slow),
+        "twilio": lambda: twilio_client.start_call("sid", "auth", "+1", "+2", "https://x", opener=slow),
+        "ical": lambda: ical_client.fetch_bytes("https://x", opener=slow),
+        "fitbit": lambda: fitbit_client._get("token", "/x", slow),
+    }
+
+
+@pytest.mark.parametrize("name", sorted(_every_client()))
+def test_a_timeout_while_reading_the_answer_is_a_clear_runtime_error(name):
+    with pytest.raises(RuntimeError, match="could not be reached"):
+        _every_client()[name]()
+
+
+def test_ntfy_timeout_while_sending_is_a_clear_runtime_error():
+    import notify
+
+    def opener(req, timeout=None):
+        raise TimeoutError("timed out")
+
+    with pytest.raises(RuntimeError, match="could not be reached"):
+        notify.send_ntfy("topic", "t", "x", opener=opener)

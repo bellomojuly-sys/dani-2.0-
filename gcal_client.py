@@ -59,8 +59,8 @@ def send(method, url, token, body=None, opener=request.urlopen, timeout=20):
         except (ValueError, KeyError, TypeError):
             detail = "no details"
         raise GoogleError(failure.code, str(detail)[:200]) from None
-    except error.URLError as failure:
-        raise RuntimeError(f"Google Calendar could not be reached: {failure.reason}") from None
+    except OSError as failure:  # URLError, and a timeout or reset while reading the answer
+        raise RuntimeError(f"Google Calendar could not be reached: {getattr(failure, 'reason', failure)}") from None
 
 
 def calendar_id_from_ics_url(url):

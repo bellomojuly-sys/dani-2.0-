@@ -35,8 +35,8 @@ def start_call(account_sid, auth_token, from_number, to_number, url, opener=requ
         except ValueError:
             detail = ""
         raise RuntimeError(f"Twilio answered HTTP {failure.code} {detail}".strip()) from None
-    except error.URLError as failure:
-        raise RuntimeError(f"Twilio could not be reached: {failure.reason}") from None
+    except OSError as failure:  # URLError, and a timeout or reset while reading the answer
+        raise RuntimeError(f"Twilio could not be reached: {getattr(failure, 'reason', failure)}") from None
 
 
 def signature(auth_token, url, params):

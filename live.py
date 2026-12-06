@@ -28,8 +28,8 @@ from postpone import postponed_tasks
 from planner import plan_week, project_of
 
 RECENT_DAYS = 7  # the tasks she closed in the last week are in the chat (D2-084)
-LATER_DAYS = 7
-STEPS_SECONDS = 300  # D2-123: a task page's sub-phases are read again at most every 5 minutes  # the week after the shown one, read only for the chat (D2-076)
+LATER_DAYS = 7  # the week after the shown one, read only for the chat (D2-076)
+STEPS_SECONDS = 300  # D2-123: a task page's sub-phases are read again at most every 5 minutes
 NOT_ASKED = {"ok": False, "reason": "regola: scadenza, etichetta, next action", "priority": None}
 
 
@@ -77,10 +77,10 @@ class Live:
         # D2-126: day -> she said she is tired (server wires the mood diary in); a tired
         # day is a light day for the planner, like the days of her period.
         self.tired = lambda day: False
-        self.horizon_events = []
+        self.horizon_events = []  # after the week after, up to the planner's horizon (D2-124): only for the plan
         # D2-127: the week's split of hours chosen by the model, {monday: {"budgets", "reason"}}.
         self.choose_split = choose_split
-        self.week_split, self.split_signature, self.split_problems = {}, None, []  # after that, up to the planner's horizon (D2-124): only for the plan
+        self.week_split, self.split_signature, self.split_problems = {}, None, []
         self.earlier_events = []  # this week before today, for the budgets (D2-092)
         self.outcome = NOT_ASKED
         self.priority_signature = None

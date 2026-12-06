@@ -36,8 +36,8 @@ def call(token, method, payload=None, opener=request.urlopen, timeout=30):
         except ValueError:
             detail = ""
         raise RuntimeError(f"Telegram answered HTTP {failure.code} {detail}".strip()) from None
-    except error.URLError as failure:
-        raise RuntimeError(f"Telegram could not be reached: {failure.reason}") from None
+    except OSError as failure:  # URLError, and a timeout or reset while reading the answer
+        raise RuntimeError(f"Telegram could not be reached: {getattr(failure, 'reason', failure)}") from None
     if not answer.get("ok"):
         raise RuntimeError(f"Telegram refused {method}: {answer.get('description', '')}")
     return answer.get("result")
@@ -82,7 +82,7 @@ def download_voice(token, file_id, opener=request.urlopen, timeout=30):
     try:
         with opener(req, timeout=timeout) as response:
             return response.read()
-    except (error.HTTPError, error.URLError):
+    except OSError:  # HTTPError, URLError, a timeout while reading
         raise RuntimeError("the voice message could not be downloaded") from None
 
 

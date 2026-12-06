@@ -559,6 +559,7 @@ def test_query_done_times_reads_both_times_and_skips_incomplete_rows():
         return {"results": [page("Betsy · G00", 120, 240), page("", 60, 60), page("AMEXIO · x", None, 30)]}
 
     assert query_done_times("tok", "db", http=http) == [{"title": "Betsy · G00", "estimated": 120, "actual": 240}]
+    assert seen["body"]["sorts"] == [{"timestamp": "last_edited_time", "direction": "descending"}]  # the newest 100
     filters = seen["body"]["filter"]["and"]
     assert {"property": "Status", "select": {"equals": "Done"}} in filters
     assert {"property": "Actual Time", "number": {"is_not_empty": True}} in filters
