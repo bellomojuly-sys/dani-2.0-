@@ -161,8 +161,12 @@ function itemsOf(day) {
     const to = e.end.slice(0, 10) === day ? minutes(e.end) : 24 * 60;
     items.push({ kind: "event", data: e, from: minutes(e.start), to, title: e.title, color: colorOf(e.calendar, e.title), movable: e.tickable });
   }
+  const busy = items.filter((item) => item.kind === "event" && !item.data.all_day);
   for (const b of state.blocks || []) {
     if (gone(b.task_id) || b.start.slice(0, 10) !== day) continue;
+    // Safety net (6 Dec): a proposal over an event of the calendar is never drawn.
+    const from = minutes(b.start), to = minutes(b.end);
+    if (busy.some((item) => item.from < to && from < item.to)) continue;
     items.push({ kind: "block", data: b, from: minutes(b.start), to: minutes(b.end), title: b.title, color: colorOf("studio", b.title), movable: true });
   }
   return items;

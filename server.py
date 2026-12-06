@@ -89,6 +89,7 @@ from store import (
 
 BRIEFING_HOUR, BRIEFING_MINUTE = 6, 30  # D2-089: the morning message, sent by the minute clock
 BRIEFING_RETRY = timedelta(minutes=10)  # D2-089: a failed briefing is tried again after this
+CALENDAR_FRESH = timedelta(minutes=3)  # the plan the page shows is made on a read at most this old
 SUNDAY_PLAN_HOUR = 18  # D2-128: Sunday evening, next week's plan on Telegram
 SUNDAY_PLAN_KEY = "sunday_plan_sent"  # the last Sunday it went out, in the memory store
 BRIEFING_KEY = "briefing_sent"  # D2-089: the last day the briefing went out, in the memory store
@@ -334,6 +335,11 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
 
     def full_state():
         current = settings()
+        read_at = live.events_read_at
+        if read_at is None or live.clock() - read_at > CALENDAR_FRESH:
+            # 6 Dec: the proposals were drawn over events she had moved during the night: the
+            # plan was made on an old read. The page never shows a plan on a stale calendar.
+            live.refresh("calendar")
         state = live.state(current)
         state["hidden_events"] = [entry.model_dump(mode="json") for entry in current.hidden_events]
         state["chat"] = {"text": chat_client is not None, "whisper": voice_client is not None}
@@ -1517,9 +1523,12 @@ def refresh_forever(live, settings_path, sleep=time.sleep, seconds=REFRESH_SECON
     (deadline, label, next action); the model is asked only on her action:
     saving Settings or "Riordina con Dani" (POST /api/priority)."""
     while True:
-        live.refresh("all")
-        if after is not None:
-            after()
+        try:
+            live.refresh("all")
+            if after is not None:
+                after()
+        except Exception as failure:  # 6 Dec: a dead loop leaves the plan on an old calendar
+            print(f"refresh loop: {failure!r}")
         sleep(seconds)
 
 

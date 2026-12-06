@@ -78,6 +78,7 @@ class Live:
         # day is a light day for the planner, like the days of her period.
         self.tired = lambda day: False
         self.horizon_events = []
+        self.events_read_at = None
         # D2-127: the week's split of hours chosen by the model, {monday: {"budgets", "reason"}}.
         self.choose_split = choose_split
         self.week_split, self.split_signature, self.split_problems = {}, None, []  # after that, up to the planner's horizon (D2-124): only for the plan
@@ -173,6 +174,7 @@ class Live:
             later_end = week_end + timedelta(days=LATER_DAYS)
             self.later_events = [event for event in events if week_end <= event.start.date() < later_end]
             self.horizon_events = [event for event in events if event.start.date() >= later_end]
+            self.events_read_at = self.clock()  # the last good read (a failed one keeps the old events)
             self._record("calendar")
         return True
 

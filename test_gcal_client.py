@@ -205,3 +205,12 @@ def test_create_event_raises_when_the_read_back_is_missing_or_wrong():
              "end": {"dateTime": "2026-11-12T11:00:00+01:00"}}
     with pytest.raises(RuntimeError, match="did not confirm the event's time"):
         create_event("tok", "cal-s", "Studio", at(12, 10), at(12, 11), http=Fake(moved))
+
+
+def test_one_broken_event_is_skipped_and_the_rest_of_the_calendar_is_read():
+    """6 Dec: one event without an end after its start made the whole read fail,
+    and the planner kept an old copy of her week."""
+    broken = {**TIMED, "id": "zero", "end": TIMED["start"]}
+    events = read_events("tok", "cal", "studio", date(2026, 11, 10), date(2026, 11, 17),
+                         http=Fake({"items": [broken, TIMED, ALL_DAY]}))
+    assert [event.api_id for event in events] == ["abc_20261112T140000Z", "day1"]

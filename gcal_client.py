@@ -128,8 +128,14 @@ def read_events(token, calendar_id, name, start, end, http=send):
     while True:
         answer = http("GET", _events_url(calendar_id) + "?" + parse.urlencode(query), token)
         for item in answer.get("items", []):
-            if item.get("status") != "cancelled":
+            if item.get("status") == "cancelled":
+                continue
+            try:
                 events.append(event_from_item(item, name, calendar_id))
+            except ValueError as problem:
+                # 6 Dec: one broken event (no end after its start, say) made the whole read
+                # fail, and the planner kept an old copy of her week. Skip it, keep the rest.
+                print(f"calendar {name!r}: skipped {problem}")
         if not answer.get("nextPageToken"):
             return events
         query["pageToken"] = answer["nextPageToken"]

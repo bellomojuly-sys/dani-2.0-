@@ -1606,3 +1606,24 @@ def test_on_sunday_evening_next_weeks_plan_goes_once_and_her_yes_writes_every_bl
     assert [title for title, _, _ in created] == ["Betsy · G02 — Studio: MCP", "Betsy · G02 — Build: server"]
     assert all(start.date() >= date(2026, 12, 7) for _, start, _ in created)
     assert created[1][2] == "ID: G02\nFase: Build: server\nFatto quando: server MCP con test verdi"
+
+
+def test_the_page_never_gets_a_plan_made_on_an_old_calendar_read(tmp_path):
+    """6 Dec: proposals were drawn over events she had moved in the night. The
+    state re-reads the calendar when the last good read is older than 3 minutes."""
+    clock = {"now": NOW}
+    reads = []
+
+    def fetch(start, end):
+        reads.append(clock["now"])
+        return []
+
+    live = Live(lambda: [], fetch, lambda *a: {"ok": False, "reason": "x", "priority": None},
+                clock=lambda: clock["now"])
+    http = TestClient(create_app(live, lambda task_id: None, None, None, None, str(tmp_path / "s.json"), web_dir=None))
+    http.get("/api/state")
+    http.get("/api/state")
+    assert len(reads) == 1  # read once, fresh enough the second time
+    clock["now"] = NOW + timedelta(minutes=4)
+    http.get("/api/state")
+    assert len(reads) == 2

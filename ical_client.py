@@ -84,16 +84,19 @@ def events_from_ics(ics_bytes, start, end, calendar_name=None):
     events = []
     for occurrence in recurring_ical_events.of(calendar).between(window_start, window_end):
         begins = occurrence["DTSTART"].dt
-        events.append(
-            Event(
-                calendar=name,
-                title=_unescape(str(occurrence.get("SUMMARY", "(no title)"))),
-                start=_to_amsterdam(begins),
-                end=_to_amsterdam(occurrence["DTEND"].dt),
-                all_day=not isinstance(begins, datetime),
-                uid=str(occurrence.get("UID", "")),
+        try:
+            events.append(
+                Event(
+                    calendar=name,
+                    title=_unescape(str(occurrence.get("SUMMARY", "(no title)"))),
+                    start=_to_amsterdam(begins),
+                    end=_to_amsterdam(occurrence["DTEND"].dt),
+                    all_day=not isinstance(begins, datetime),
+                    uid=str(occurrence.get("UID", "")),
+                )
             )
-        )
+        except (KeyError, ValueError):
+            continue  # a deadline with no length (Canvas) is not a block of time: the rest of the feed stays
     return sorted(events, key=lambda event: event.start)
 
 

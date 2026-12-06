@@ -37,6 +37,7 @@ SHIFT_END_HOUR = 16
 # contains one of these words (her Eitje shifts live in "lavoro").
 WORK_CALENDAR_WORDS = ("lavoro", "eitje", "turno")
 MAX_MINUTES_PER_DAY = 7 * 60
+QUARTER = 15
 # D2-126, her planner rules: on a light day (the period, the days before it, a day
 # she said "sono stanca") no High Focus block, and the day keeps a free margin.
 HIGH_FOCUS = "high focus"
@@ -325,7 +326,8 @@ def _still_to_plan(tasks, week_events, ratio=1.0):
             continue
         total = sum(step_weight(step.text) for step in task.steps)
         for step in open_steps:
-            share = round(estimate * step_weight(step.text) / total)
+            # In quarters of an hour (her 6 Dec screenshot: 13:00–14:36 is not a time she plans with).
+            share = max(QUARTER, round(estimate * step_weight(step.text) / total / QUARTER) * QUARTER)
             taken = min(done, share)
             done -= taken
             if share - taken > 0:
@@ -461,7 +463,7 @@ def plan_week(tasks, events, today, budgets=DEFAULT_BUDGETS, keep_working=True, 
                         # left of the day go whole to the next day, not 60 + 12.
                         if entry[1] is not None and 0 < left - wanted < MIN_PROJECT_BLOCK_MINUTES:
                             if left // 2 >= MIN_PROJECT_BLOCK_MINUTES:
-                                wanted = min(wanted, left // 2)
+                                wanted = min(wanted, left // 2 // QUARTER * QUARTER or left // 2)
                             elif room < left:
                                 continue
                         minimum = min(MIN_PROJECT_BLOCK_MINUTES, wanted)

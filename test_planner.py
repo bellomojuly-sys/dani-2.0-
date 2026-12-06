@@ -474,17 +474,19 @@ G02_STEPS = [Step(text="Studio: host, client e server MCP"), Step(text="Spiegazi
 def test_the_blocks_follow_the_open_sub_phases_and_building_weighs_double():
     """Her 3 Dec: "dividimi Betsy G02 in studio e building; ci metterò più
     tempo a costruire". 12 h over weights 1+1+2+2+2+2 = 10: 72 min per study
-    step, 144 per building step, placed as two blocks of 72 (no 24-minute scrap)."""
+    step, 144 per building step, in quarters of an hour (6 Dec): 75 and 150, a
+    building step placed as two blocks of 75 (no 30-minute scrap)."""
     g02 = Task(id="g02", title="Betsy · G02 MCP + RAG", status="Not Started", duration_minutes=720,
                steps=G02_STEPS, goal="MCP e permessi")
     plan = plan_week([g02], [], date(2026, 12, 6), budgets=(("Betsy", 12),), keep_working=False)
     steps = [(b.step, int((b.end - b.start).total_seconds() // 60)) for b in plan["blocks"]]
-    assert steps[:4] == [("Studio: host, client e server MCP", 72), ("Spiegazione a voce", 72),
-                         ("Build: piccolo server MCP", 72), ("Build: piccolo server MCP", 72)]
+    assert steps[:4] == [("Studio: host, client e server MCP", 75), ("Spiegazione a voce", 75),
+                         ("Build: piccolo server MCP", 75), ("Build: piccolo server MCP", 75)]
     assert all(minutes >= 60 for _, minutes in steps)
     assert plan["blocks"][0].title == "Betsy · G02 MCP + RAG — Studio: host, client e server MCP"
     assert plan["blocks"][0].goal == "MCP e permessi"
-    assert sum(m for _, m in steps) == 720
+    assert 720 - 60 < sum(m for _, m in steps) <= 720  # the 12 h budget is the limit
+    assert all(b.start.minute % 15 == 0 and b.end.minute % 15 == 0 for b in plan["blocks"])
 
 
 def test_a_ticked_sub_phase_is_skipped_and_its_share_is_not_planned():
@@ -492,7 +494,7 @@ def test_a_ticked_sub_phase_is_skipped_and_its_share_is_not_planned():
     g02 = Task(id="g02", title="Betsy · G02", status="In Progress", duration_minutes=720, steps=done)
     plan = plan_week([g02], [], date(2026, 12, 6), budgets=(("Betsy", 12),), keep_working=False)
     assert plan["blocks"][0].step == "Build: piccolo server MCP"
-    assert sum(int((b.end - b.start).total_seconds() // 60) for b in plan["blocks"]) == 720 - 144
+    assert sum(int((b.end - b.start).total_seconds() // 60) for b in plan["blocks"]) == 750 - 150
 
 
 def test_no_block_before_the_earliest_start():

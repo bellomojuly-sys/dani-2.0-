@@ -139,3 +139,12 @@ def test_a_webcal_link_is_downloaded_over_https():
 def test_an_https_address_is_left_unchanged():
     assert to_https("https://example.com/a.ics") == "https://example.com/a.ics"
     assert to_https("WEBCAL://example.com/a.ics") == "https://example.com/a.ics"
+
+
+def test_a_deadline_with_no_length_is_skipped_and_the_feed_still_arrives():
+    """Canvas deadlines start and end at the same minute: not time, and never the reason a feed is lost."""
+    deadline = (b"BEGIN:VEVENT\r\nUID:due-1\r\nSUMMARY:Assignment due\r\n"
+                b"DTSTART:20261111T225900Z\r\nDTEND:20261111T225900Z\r\nEND:VEVENT\r\n")
+    feed = ICS.replace(b"END:VCALENDAR", deadline + b"END:VCALENDAR")
+    events = events_from_ics(feed, date(2026, 11, 9), date(2026, 11, 16))
+    assert [event.title for event in events] == ["Lezione MA-AAI", "Call con Ruud", "Demo Sprint 3"]
