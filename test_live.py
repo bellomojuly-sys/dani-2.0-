@@ -359,3 +359,84 @@ def test_a_first_failed_read_of_the_steps_leaves_the_task_as_it_is_and_no_split_
     live.refresh("notion")
     assert live.find_task("g02") == task  # no steps, nothing invented
     assert live.update_split("ctx") is False  # no model for the split: nothing is asked
+
+
+# --- D2-130: edges mutation testing showed were never checked ------------------------------
+
+from dashboard import DAYS_AHEAD  # noqa: E402
+from live import LATER_DAYS, STEPS_SECONDS  # noqa: E402
+from models import Event, Task  # noqa: E402
+
+
+def test_a_new_live_is_not_tired_and_each_refresh_says_if_it_worked():
+    live = _live()
+    assert live.tired(NOW.date()) is False
+    assert live.refresh_tasks() is True and live.refresh_events() is True
+
+    def broken(*args):
+        raise RuntimeError("down")
+
+    assert Live(broken, broken, _reverse_priority, clock=lambda: NOW).refresh_tasks() is False
+    assert Live(broken, broken, _reverse_priority, clock=lambda: NOW).refresh_events() is False
+
+
+def test_the_events_are_split_into_shown_week_next_week_and_horizon_at_their_exact_edges():
+    import planner
+    today = NOW.date()
+    week_end = today + timedelta(days=DAYS_AHEAD)
+    later_end = week_end + timedelta(days=LATER_DAYS)
+    asked = []
+
+    def on(day, title):
+        start = datetime.combine(day, datetime.min.time(), AMSTERDAM).replace(hour=10)
+        return Event(calendar="c", title=title, start=start, end=start + timedelta(hours=1))
+
+    def fetch(start, end):
+        asked.append((start, end))
+        return [on(week_end - timedelta(days=1), "shown"), on(week_end, "later"),
+                on(later_end - timedelta(days=1), "later end"), on(later_end, "horizon")]
+
+    live = Live(lambda: [], fetch, _reverse_priority, clock=lambda: NOW)
+    live.refresh_events()
+    monday = today - timedelta(days=today.weekday())
+    assert asked == [(monday, monday + timedelta(weeks=planner.HORIZON_WEEKS))] and later_end < asked[0][1]
+    assert [e.title for e in live.events] == ["shown"]
+    assert [e.title for e in live.later_events] == ["later", "later end"]
+    assert [e.title for e in live.horizon_events] == ["horizon"]
+
+
+def test_the_steps_are_read_again_once_five_minutes_have_passed():
+    clock = [NOW]
+    reads = []
+    live = Live(lambda: [Task(id="b", title="Betsy G02", status="Not Started")], lambda s, e: [], _reverse_priority,
+                clock=lambda: clock[0], fetch_steps=lambda task_id: reads.append(task_id) or {"steps": [], "goal": None})
+    live.refresh_tasks()
+    clock[0] = NOW + timedelta(seconds=STEPS_SECONDS)
+    live.refresh_tasks()
+    assert reads == ["b", "b"]
+
+
+def test_a_new_deadline_asks_the_priority_again():
+    tasks = [Task(id="a", title="A", status="Not Started", deadline=date(2026, 11, 20))]
+    live = Live(lambda: list(tasks), lambda s, e: [], _reverse_priority, clock=lambda: NOW)
+    live.refresh_tasks()
+    assert live.update_priority("ctx") is True
+    tasks[0] = tasks[0].model_copy(update={"deadline": date(2026, 11, 21)})
+    live.refresh_tasks()
+    assert live.update_priority("ctx") is True
+
+
+def test_the_plan_gets_the_split_of_each_week(monkeypatch):
+    import live as live_module
+    seen = {}
+
+    def plan_week(*args, **kwargs):
+        seen.update(kwargs)
+        return {"blocks": [], "unplaced": [], "short": []}
+
+    monkeypatch.setattr(live_module, "plan_week", plan_week)
+    live = _live()
+    monday = date(2026, 11, 9)
+    live.week_split = {monday: {"budgets": (("Competenze", 7), ("AMEXIO", 8), ("Betsy", 5)), "reason": "r"}}
+    live.state(UserSettings())
+    assert seen["week_budgets"] == {monday: (("Competenze", 7), ("AMEXIO", 8), ("Betsy", 5))}

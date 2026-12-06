@@ -161,8 +161,8 @@ class Live:
         try:
             # From this Monday: the past days only count toward the week's
             # project budgets (D2-092), they are not shown.
-            horizon_end = max(week_end + timedelta(days=LATER_DAYS), monday + timedelta(weeks=planner.HORIZON_WEEKS))
-            events = self.fetch_events(monday, horizon_end)
+            # The planner's horizon always reaches past the week after the shown one.
+            events = self.fetch_events(monday, monday + timedelta(weeks=planner.HORIZON_WEEKS))
         except Exception as failure:
             with self.lock:
                 self._record("calendar", failure)

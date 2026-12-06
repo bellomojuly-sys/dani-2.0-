@@ -354,3 +354,41 @@ def test_the_priority_is_asked_with_today_and_the_split_with_the_mondays_and_fac
     assert asked["today"] == date(2026, 12, 9)
     assert asked["facts"][0].startswith("Week of 2026-12-07:")  # the week of today's Monday comes first
     assert date(2026, 12, 7) in live.week_split  # a Monday, the week it was asked for
+
+
+# --- forecast: past deadlines, the exact ratios and the lines after a past one ----------------
+
+def test_every_past_deadline_gets_its_row_and_the_guesses_add_up():
+    from forecast import forecast
+    tasks = [Task(id="a", title="A", status="Not Started", deadline=date(2026, 12, 1)),
+             Task(id="b", title="B", status="Not Started", deadline=date(2026, 12, 2)),
+             Task(id="c", title="C", status="Not Started", deadline=date(2026, 12, 3), duration_minutes=30)]
+    rows = forecast(tasks, [], at(7, 9), real=[date(2026, 12, 1)])
+    assert [(r["status"], r["guessed"], r["free_minutes"], r["missing_minutes"]) for r in rows] == [
+        ("scaduta", 1, 0, 60), ("oltre", 2, 0, 120), ("oltre", 2, 0, 150)]
+
+
+@pytest.mark.parametrize("minutes, status", [(42, "in linea"), (60, "stretta"), (61, "oltre")])
+def test_the_ratio_limits_are_inclusive(minutes, status):
+    from forecast import forecast
+    task = Task(id="a", title="A", status="Not Started", deadline=date(2026, 12, 7), duration_minutes=minutes)
+    row = forecast([task], [], at(7, 19))[0]  # one free hour left today, 19–20
+    assert (row["free_minutes"], row["status"], row["missing_minutes"]) == (60, status, max(0, minutes - 60))
+
+
+def test_no_free_time_left_is_at_risk_with_all_the_work_missing():
+    from forecast import forecast
+    task = Task(id="a", title="A", status="Not Started", deadline=date(2026, 12, 7), duration_minutes=30)
+    row = forecast([task], [], at(7, 20), real=[date(2026, 12, 7)])[0]
+    assert (row["status"], row["missing_minutes"]) == ("a rischio", 30)
+
+
+def test_the_lines_after_a_past_deadline_are_still_written_and_long_lists_are_cut_to_two():
+    from forecast import describe
+    past = {"deadline": "2026-12-01", "titles": ["A", "B", "C"], "status": "scaduta", "past": True}
+    soft = {"deadline": "2026-12-02", "titles": ["D", "F"], "status": "oltre", "past": True}
+    ahead = {"deadline": "2026-12-09", "titles": ["E"], "status": "in linea", "past": False, "real": False,
+             "work_minutes": 60, "free_minutes": 600, "missing_minutes": 0, "guessed": 0}
+    assert describe([past, soft, ahead]) == [
+        "Scaduto il 2026-12-01: A, B e altri 1.", "Passata la data provvisoria del 2026-12-02: D, F.",
+        "Entro il 2026-12-09, provvisoria (E): 1 h di lavoro, 10 h libere → in linea."]
