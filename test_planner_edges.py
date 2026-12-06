@@ -132,3 +132,61 @@ def test_the_week_budget_is_counted_in_the_week_of_monday_only():
     in_week = event("AMEXIO AMX-09", at(tuesday, 10), at(tuesday, 12))  # two hours already in the calendar
     plan = plan_week([task("AMEXIO AMX-09", 50 * 60)], [in_week], MONDAY, anchors=(), weeks=1, keep_working=False)
     assert sum((b.end - b.start).seconds // 60 for b in plan["blocks"]) == 4 * 60
+
+
+# --- plan_week: scraps of a step, the short list, the small tasks -----------------------------
+
+def _amexio_minutes(minutes, **extra):
+    plan = plan_week([task("AMEXIO AMX-09", minutes)], [], MONDAY, budgets=(("AMEXIO", 40),), anchors=(), weeks=1,
+                     keep_working=False, **extra)
+    return [(b.end - b.start).seconds // 60 for b in plan["blocks"]]
+
+
+def test_no_scrap_of_a_step_under_an_hour():
+    assert _amexio_minutes(144) == [72, 72]  # not 120 + 24
+    assert _amexio_minutes(180) == [120, 60]  # exactly an hour left is a block
+    assert _amexio_minutes(121) == [60, 61]  # not 120 + 1
+
+
+def test_a_budget_that_does_not_fit_is_listed_as_short_down_to_one_hour():
+    busy = [event("Pieno", at(MONDAY + timedelta(days=n), 10), at(MONDAY + timedelta(days=n), 20)) for n in range(6)]
+    plan = plan_week([task("AMEXIO AMX-09", 600)], busy, MONDAY, budgets=(("AMEXIO", 1),), anchors=(), weeks=1,
+                     keep_working=False)
+    assert plan["short"] == [{"week": MONDAY, "project": "AMEXIO", "minutes": 60}]
+
+
+def test_steps_with_order_zero_come_before_half():
+    first = task("AMEXIO AMX-01", 60, order=0)
+    second = task("AMEXIO AMX-02", 60, order=0.5)
+    plan = plan_week([second, first], [], MONDAY, budgets=(("AMEXIO", 2),), anchors=(), weeks=1, keep_working=False)
+    assert [b.title for b in plan["blocks"]] == ["AMEXIO AMX-01", "AMEXIO AMX-02"]
+
+
+def test_a_project_that_cannot_start_or_has_no_slot_does_not_stop_the_next_one():
+    waiting = task("Competenze python", 600, earliest_start=MONDAY + timedelta(days=3))
+    plan = plan_week([waiting, task("AMEXIO AMX-09", 600)], [], MONDAY, anchors=(), weeks=1, keep_working=False)
+    assert any(b.title.startswith("AMEXIO") and b.start.date() == MONDAY for b in plan["blocks"])
+    # Monday is all lesson: only a University task may go in it, and the first project in turn has none.
+    lesson = event("Lezione", at(MONDAY, 10), at(MONDAY, 16), calendar="Università")
+    rest = [event("Pieno", at(MONDAY, 16), at(MONDAY, 20))]
+    plan = plan_week([task("Competenze python", 600), task("AMEXIO AMX-09", 600, area="University")],
+                     [lesson] + rest, MONDAY, anchors=(), weeks=1, keep_working=False)
+    assert [b.title for b in plan["blocks"] if b.start.date() == MONDAY] != []
+
+
+def test_small_tasks_fill_a_day_up_to_seven_hours_and_never_a_light_day_beyond_its_cap():
+    small = [task(f"Spesa {n}", 180) for n in range(3)]
+    plan = plan_week(small, [], MONDAY, anchors=(), weeks=1)
+    assert [b.start.date() for b in plan["blocks"]] == [MONDAY, MONDAY, MONDAY + timedelta(days=1)]
+    whole = plan_week([task("Trasloco", MAX_MINUTES_PER_DAY)], [], MONDAY, anchors=(), weeks=1)
+    assert whole["blocks"][0].start.date() == MONDAY  # exactly seven hours still fit
+    light = plan_week([task("Trasloco", 6 * 60)], [], MONDAY, anchors=(), weeks=1, light_days={MONDAY})
+    assert light["blocks"][0].start.date() == MONDAY + timedelta(days=1)
+    focus = plan_week([task("Tesi", 60, energy="High Focus")], [], MONDAY, anchors=(), weeks=1, light_days={MONDAY})
+    assert focus["blocks"][0].start.date() == MONDAY + timedelta(days=1)
+
+
+def test_an_odd_estimate_is_split_in_whole_minutes():
+    plan = plan_week([task("AMEXIO AMX-09", 145)], [], MONDAY, budgets=(("AMEXIO", 40),), anchors=(), weeks=1,
+                     keep_working=False)
+    assert [(b.start, b.end) for b in plan["blocks"]][0] == (at(MONDAY, 10), at(MONDAY, 11, 12))

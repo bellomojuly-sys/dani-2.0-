@@ -168,7 +168,8 @@ def describe_plan(blocks, events, verdict_line, reasoning=""):
         return text
     # Too long for one Telegram message: keep the reasoning and the verdict whole,
     # keep as many day lines as fit, and say where the rest is.
-    room = MESSAGE_CHARS - len("\n".join(head)) - len(CUT_DAYS) - 2
+    # Three line breaks join head, the kept lines, the empty line and CUT_DAYS (D2-130: it was 2).
+    room = MESSAGE_CHARS - len("\n".join(head)) - len(CUT_DAYS) - 3
     kept = []
     for line in lines:
         if len("\n".join(kept + [line])) > room:

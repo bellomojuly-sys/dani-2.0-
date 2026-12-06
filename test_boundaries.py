@@ -488,3 +488,13 @@ def test_a_long_line_is_cut_at_its_last_whole_word():
     words = ("abcd " * PART_CHARS).strip()
     cut = _one_line(words)
     assert cut == ("abcd " * ((PART_CHARS - 1) // 5)).strip() + "…"
+
+
+def test_a_cut_plan_message_is_never_over_the_limit_whatever_the_reasoning_length():
+    # D2-130 bug: the cut counted two line breaks instead of three, so a message could be 3801 characters.
+    from plan_message import MESSAGE_CHARS, describe_plan
+    from propose import BlockProposal
+    blocks = [BlockProposal(id=str(n), title=f"B{n}", start=at(1 + n % 26, 10), end=at(1 + n % 26, 11))
+              for n in range(80)]
+    lengths = [len(describe_plan(blocks, [], "ok", "r" * size)) for size in range(2000, 3500)]
+    assert max(lengths) == MESSAGE_CHARS  # the limit is reached, never passed
