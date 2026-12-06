@@ -213,3 +213,27 @@ def test_empty_usage_counts_are_zero_and_database_rows_asks_the_newest_first():
     bodies = []
     database_rows("tok", "db", http=lambda url, h, body: bodies.append(body) or {"results": []}, limit=500)
     assert bodies == [{"page_size": 100, "sorts": [{"timestamp": "last_edited_time", "direction": "descending"}]}]
+
+
+def test_a_notion_date_with_a_time_is_read_as_its_day():
+    # D2-130: Notion sends "2026-12-07T10:00:00.000+01:00" when a date has a time; only the day counts.
+    from notion_client import (_value, project_from_page, query_focus, query_mood, task_from_page,
+                               usage_from_page)
+    from test_notion_client import _project_page
+    when = "2026-12-07T10:00:00.000+01:00"
+    day = date(2026, 12, 7)
+    task = task_from_page({"id": "t", "properties": {"Task Name": {"title": [{"plain_text": "A"}]},
+                                                     "Status": {"select": {"name": "Not Started"}},
+                                                     "Earliest Start": {"date": {"start": when}}}})
+    assert task.earliest_start == day
+    assert project_from_page(_project_page(**{"Due Date": {"date": {"start": when}}})).due == day
+    usage = {"id": "u", "properties": {"Day": {"date": {"start": when}}, "Model": {"rich_text": [{"plain_text": "m"}]},
+                                       "Kind": {"rich_text": [{"plain_text": "chat"}]}, "Input tokens": {"number": 1},
+                                       "Output tokens": {"number": 1}, "Calls": {"number": 1}}}
+    assert usage_from_page(usage)[0].day == day
+    page = {"id": "w", "properties": {"Week": {"date": {"start": when}}, "Day": {"date": {"start": when}},
+                                      "Energy": {"number": 3}}}
+    answer = lambda url, h, body: {"results": [page]}  # noqa: E731
+    assert list(query_focus("t", "db", day, http=answer)) == [day]
+    assert list(query_mood("t", "db", day, http=answer)) == [day]
+    assert _value({"type": "date", "date": {"start": when}}) == "2026-12-07"
