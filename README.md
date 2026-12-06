@@ -174,7 +174,8 @@ Full roadmap with every microphase: [`docs/ROADMAP.md`](docs/ROADMAP.md). Study 
 | D2-092 | The week by project budgets: Monday to Saturday, Competenze 7 h, AMEXIO 6 h, Betsy 6 h (hours already in the calendar count), the other tasks only in the time left | 🟡 3 Dec — built |
 | D2-098 | Competence map: each measured area shows its sub-topic scores as bars | ✅ 2 Dec |
 | D2-129 | Code review of everything built: Settings no longer wipes rejected blocks and postponed tasks; one yes at a time (no double blocks); the background loop survives an error; clear errors on network timeouts and Gmail; secrets compared in constant time | ✅ 6 Dec |
-| D2-130 | Second code review: dead code removed, every product module through mutation testing, surviving mutants killed | ⬜ active |
+| D2-130 | Second code review: dead code removed, every product module through mutation testing; 2 bugs fixed (a task without estimate lost from the plan, a cut plan message over Telegram's limit); every surviving mutant kind explained | 🟡 6 Dec, her two questions pending |
+| D2-093 | "L'ho fatto alle 8": a late tick keeps the real time | ⬜ active |
 | D2-072 | Calendar page like Google Calendar: day / 3 days / week / month, any week, drag to move (preview → yes), event card | Built 🟡 26 Nov |
 | D2-054 | Whisper live; phone audio sent as `.m4a` | Done 23 Nov |
 | D2-038 | Online on Render | After the demo (secrets on Render) |
@@ -220,6 +221,7 @@ Every closed microphase can be traced to one commit and checked from the termina
 | D2-055 | `ff6ee81` | Notion unchanged after a task proposal; created with read-back after yes; empty title, unknown area and a second Confirm refused | `-k "task_proposal or create_task or propose_task"` |
 | D2-098 | `5f45920` | Sub-scores reach the page in the order of the file, a 0 stays 0; out-of-range, unnamed and unmeasured sub-scores refused | `-k "competences"` (20) |
 | D2-129 | `7f0da57` | Settings keep her lists; one yes at a time; the loop survives an error; timeouts are clear errors | `-k "keeps_rejected or two_quick or background_loop or timeout or same_secret or gmail_not_answering"` |
+| D2-130 | `555beca` `ee60e77` `8f59d79` `764ca78` | A task without estimate stays in the plan; the cut plan message fits Telegram; half-done calendar writes; Notion dates with a time | `-k "estimate or never_over_the_limit or failed_delete or date_with_a_time"` + `docs/MUTATION-REVIEW-D2-130.md` |
 
 All 774 tests: `python3 -m pytest -v`. The tests never call the real API; `python3 main.py`, `python3 server.py` and `python3 evals.py` are the only live runs.
 
