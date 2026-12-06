@@ -1258,7 +1258,7 @@ def test_on_telegram_the_answer_has_annulla_and_the_button_undoes(tmp_path):
 # --- D2-080: the week review after "ho finito" and in the evening ---------------------
 
 
-def _review_rig(tmp_path, rounds, telegram=None, g00_closed=False):
+def _review_rig(tmp_path, rounds, telegram=None, g00_closed=False, delete_fails=False):
     """Her case in small: G00 is closed now, an old G00 block sits on Thursday 12, G02 is due without a block."""
     from models import Task
     from test_chat import ScriptedChat
@@ -1280,6 +1280,8 @@ def _review_rig(tmp_path, rounds, telegram=None, g00_closed=False):
         tasks[:] = [t for t in tasks if t.id != task_id]
 
     def delete(event):
+        if delete_fails:
+            raise RuntimeError("Google answered 500")
         deleted.append(event.title)
         calendar.remove(event)
 
