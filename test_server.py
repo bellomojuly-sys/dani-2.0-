@@ -1473,7 +1473,7 @@ def test_a_failed_briefing_is_tried_again_after_ten_minutes_not_every_minute(tmp
 # --- D2-121: "quanto ci hai messo?" after she marks a task Done ------------------------
 
 
-def _timed_app(tmp_path, rounds=(), telegram=None, refuse=False):
+def _timed_app(tmp_path, rounds=(), telegram=None, refuse=False, memory=None):
     from test_chat import ScriptedChat
 
     rig, saved = Rig(tmp_path), []
@@ -1485,7 +1485,8 @@ def _timed_app(tmp_path, rounds=(), telegram=None, refuse=False):
         return True
 
     app = create_app(rig.live, rig.done.append, ScriptedChat(list(rounds)), None, None, rig.path, web_dir=None,
-                     telegram=telegram, set_status=lambda *a: True, set_actual_time=set_actual_time)
+                     telegram=telegram, set_status=lambda *a: True, set_actual_time=set_actual_time,
+                     memory=memory)
     return rig, saved, TestClient(app)
 
 
@@ -1496,8 +1497,52 @@ def test_a_tick_asks_the_time_and_her_answer_is_saved_in_notion(tmp_path):
     body = http.post("/api/actual-time", json={"task_id": TASKS[0].id, "text": "1h30"}).json()
     assert saved == [(TASKS[0].id, 90)]
     assert body["message"] == f"Segnato: 1 h 30 per «{TASKS[0].title}». Imparo."
-    again = http.post("/api/actual-time", json={"task_id": TASKS[0].id, "text": "2 ore"})
-    assert again.status_code == 404 and saved == [(TASKS[0].id, 90)]  # asked once, saved once
+
+
+# --- D2-129: a second answer overwrites the first ------------------------------------
+
+
+def test_a_second_answer_overwrites_the_time_and_says_so(tmp_path):
+    rig, saved, http = _timed_app(tmp_path)
+    http.post("/api/tick", json={"kind": "task", "id": TASKS[0].id})
+    first = http.post("/api/actual-time", json={"task_id": TASKS[0].id, "text": "2 ore"}).json()
+    assert first["message"] == f"Segnato: 2 h per «{TASKS[0].title}». Imparo."
+    again = http.post("/api/actual-time", json={"task_id": TASKS[0].id, "text": "4 ore"}).json()
+    assert saved == [(TASKS[0].id, 120), (TASKS[0].id, 240)]  # Notion gets the new value
+    assert again["minutes"] == 240 and again["message"] == f"Dato sovrascritto: 4 h per «{TASKS[0].title}»."
+
+
+def test_on_telegram_another_time_button_overwrites_the_first(tmp_path):
+    tg = FakeTelegram()
+    rig, saved, http = _timed_app(tmp_path, [("", [("mark_done", '{"tasks": ["t1"]}')])], telegram=tg)
+    first = rig.http.get("/api/state").json()["tasks"][0]
+    _post(http, {"message": {"chat": {"id": 42}, "text": "ho chiuso la teoria"}})
+    _post(http, {"callback_query": {"id": "q1", "data": f"t:{first['id']}:120", "message": {"chat": {"id": 42}}}})
+    _post(http, {"callback_query": {"id": "q2", "data": f"t:{first['id']}:240", "message": {"chat": {"id": 42}}}})
+    assert saved == [(first["id"], 120), (first["id"], 240)]
+    assert tg.answers[-1] == f"Dato sovrascritto: 4 h per «{first['title']}»."
+
+
+def test_the_question_and_the_saved_time_survive_a_restart(tmp_path):
+    memory = FakeMemory()
+    rig, saved, http = _timed_app(tmp_path, memory=memory)
+    http.post("/api/tick", json={"kind": "task", "id": TASKS[0].id})
+    http.post("/api/actual-time", json={"task_id": TASKS[0].id, "text": "2 ore"})
+    rig, saved, http = _timed_app(tmp_path, memory=memory)  # Render restarted: a new app, the same memory
+    again = http.post("/api/actual-time", json={"task_id": TASKS[0].id, "text": "4 ore"}).json()
+    assert saved == [(TASKS[0].id, 240)] and again["message"].startswith("Dato sovrascritto: 4 h")
+    assert json.loads(memory.kv["asked_time:" + TASKS[0].id]) == {"title": TASKS[0].title, "minutes": 240}
+
+
+def test_after_a_restart_a_task_never_asked_or_a_broken_record_is_still_refused(tmp_path):
+    memory = FakeMemory()
+    memory.kv["asked_time:t-broken"] = "not json"
+    memory.kv["asked_time:t-empty"] = json.dumps({"minutes": 60})  # no title
+    rig, saved, http = _timed_app(tmp_path, memory=memory)
+    for task_id in ("t-never", "t-broken", "t-empty"):
+        answer = http.post("/api/actual-time", json={"task_id": task_id, "text": "2 ore"})
+        assert answer.status_code == 404 and "non ho chiesto il tempo" in answer.json()["detail"]
+    assert saved == []
 
 
 def test_an_answer_without_a_duration_a_task_not_asked_and_a_failed_save_are_refused(tmp_path):

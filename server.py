@@ -18,6 +18,7 @@ What can write (always after an action of Giulia's):
 The chat itself never writes: it can only create a proposal.
 """
 
+import json
 import os
 import sys
 import threading
@@ -92,6 +93,7 @@ BRIEFING_HOUR, BRIEFING_MINUTE = 6, 30  # D2-089: the morning message, sent by t
 BRIEFING_RETRY = timedelta(minutes=10)  # D2-089: a failed briefing is tried again after this
 CALENDAR_FRESH = timedelta(minutes=3)  # the plan the page shows is made on a read at most this old
 SUNDAY_PLAN_HOUR = 18  # D2-128: Sunday evening, next week's plan on Telegram
+ASKED_TIME_KEY = "asked_time:"  # D2-129: + task id → {"title", "minutes"} in the memory store
 SUNDAY_PLAN_KEY = "sunday_plan_sent"  # the last Sunday it went out, in the memory store
 BRIEFING_KEY = "briefing_sent"  # D2-089: the last day the briefing went out, in the memory store
 
@@ -239,6 +241,7 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
             return mood is not None and mood.energy <= LOW_ENERGY
         live.tired = tired
     closed = {}  # D2-121: task id -> title of the tasks she just closed, waiting for "quanto ci hai messo?"
+    saved_time = {}  # D2-129: task id -> the minutes already saved, so another answer overwrites them
 
     def remember(method, *args):
         """Write to the memory store if there is one; a failure is printed, never raised."""
@@ -249,6 +252,29 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
         except (RuntimeError, ValueError) as failure:
             print(f"memory {method} failed: {failure}")
             return None
+
+    def ask_time_for(task_id, title):
+        """D2-121/D2-129: remember that Dani asked "quanto ci hai messo?" for this task,
+        here and in the memory store, so the answer still counts after a restart."""
+        closed[task_id] = title
+        saved_time.pop(task_id, None)
+        remember("put", ASKED_TIME_KEY + task_id, json.dumps({"title": title, "minutes": None}))
+
+    def asked_time(task_id):
+        """The title of a task whose time was asked, or None. After a restart the dict is
+        empty: the memory store still knows the question and the minutes already saved."""
+        if task_id not in closed:
+            stored = remember("get", ASKED_TIME_KEY + task_id)
+            try:
+                record = json.loads(stored) if stored else None
+            except ValueError:
+                record = None
+            if not isinstance(record, dict) or not record.get("title"):
+                return None
+            closed[task_id] = record["title"]
+            if record.get("minutes") is not None:
+                saved_time[task_id] = record["minutes"]
+        return closed[task_id]
 
     mail_cache = {"at": None, "messages": [], "error": None}
     body_cache = {}  # day -> Fitbit summary
@@ -408,7 +434,7 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
             live.drop_task(task.id)
             answer = {"ok": True, "notion": "done", "title": task.title}
             if set_actual_time is not None:
-                closed[task.id] = task.title
+                ask_time_for(task.id, task.title)
                 answer["ask_time"] = [{"id": task.id, "title": task.title}]
             return answer
         event = find_event_anywhere(body.id)
@@ -431,7 +457,7 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
         """D2-121: her answer → minutes → Notion "Actual Time", read back."""
         if set_actual_time is None:
             raise HTTPException(status_code=409, detail="Notion non è collegato in scrittura")
-        title = closed.get(task_id)
+        title = asked_time(task_id)
         if title is None:
             raise HTTPException(status_code=404, detail="non ho chiesto il tempo per questo task")
         try:
@@ -442,8 +468,16 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
             set_actual_time(task_id, minutes)
         except RuntimeError as failure:
             raise HTTPException(status_code=502, detail=str(failure))
-        closed.pop(task_id, None)
-        return {"ok": True, "minutes": minutes, "message": f"Segnato: {say_minutes(minutes)} per «{title}». Imparo."}
+        # D2-129: the question stays open, so another answer overwrites this one (her 7 Dec:
+        # "segno 2 ore e poi mi rendo conto che ce ne ho messe 4").
+        before = saved_time.get(task_id)
+        saved_time[task_id] = minutes
+        remember("put", ASKED_TIME_KEY + task_id, json.dumps({"title": title, "minutes": minutes}))
+        if before is not None:
+            message = f"Dato sovrascritto: {say_minutes(minutes)} per «{title}»."
+        else:
+            message = f"Segnato: {say_minutes(minutes)} per «{title}». Imparo."
+        return {"ok": True, "minutes": minutes, "message": message}
 
     @api.post("/actual-time")
     def post_actual_time(body: ActualTimeBody):
@@ -544,7 +578,7 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
         answer = {"reply": text, "undo": record.model_dump(), "reads": turn["reads"]}
         if set_actual_time is not None:
             for task in marked:
-                closed[task.id] = task.title
+                ask_time_for(task.id, task.title)
             answer["ask_time"] = [{"id": task.id, "title": task.title} for task in marked]
         followup = review_and_replan("Ho appena segnato come fatti: " + "; ".join(t.title for t in marked) + ".")
         if followup is not None:
