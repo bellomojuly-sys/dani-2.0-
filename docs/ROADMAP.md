@@ -63,7 +63,7 @@ rewritten on this model after F5 and the pending quizzes.
 | Field | Value |
 |---|---|
 | Done | D2-001 to D2-023, D2-051 (7 Oct–11 Nov 2026). Gates M01, M02, M03 passed in code |
-| **Active** | **D2-092** — the week by project budgets (built 3 Dec, walk-through and real check pending), with D2-119 to D2-128 built the same day (🟡, her check pending). Then D2-115 (the split of hours from her context), D2-116 (anchors and real deadlines), D2-117 to D2-120 (her planner rules: roadmap order, energy and cycle, block description, "parcheggia"), D2-099, D2-093, D2-096, D2-097, then the gap analysis and the M10 evaluation set. Since 25 Nov `main` holds all of V1 and Render deploys `main` |
+| **Active** | **Stabilizzazione** (7 Dec, her decision): **D2-129** — correct a task's real time with another button. Then D2-130 ("ho finito X" no longer sends the week) and D2-131 (the daily flows checked with her on the phone). Every ⬜ row is frozen until D2-131 is closed; D2-092 and the 🟡 rows of 3 Dec are checked inside D2-131 |
 | Then | V1 closes with D2-055. Next: M17 — Dani plans my whole life (D2-056 to D2-061) |
 | After the demo | Walk-throughs of the 🟡 rows (suspended 11 Nov, my decision), D2-038 (secrets on Render), D2-024a (secret guard) |
 | Target | Gate M09, the app demo, by Friday 13 November |
@@ -374,6 +374,25 @@ calls or Twilio) and a new credential: ask-first, not built until I say yes.
 each appointment, asks how I am in the morning and in the evening, and tells
 me what is at risk before it slips.
 
+## Stabilizzazione (7 December, my decision) — what exists must work
+
+**Why.** On 7 Dec 69 rows were 🟡: built, tests green, never checked with me in
+real use. Two broke the same day: I tapped "2 h" for a task that took 4 and
+could not correct it; I told Dani I had finished a task and she sent me the
+plan of the whole week until next Tuesday. **Rule of this phase: no new
+feature.** Every ⬜ row below is frozen until D2-131 is closed. A bug found in
+real use becomes a new row here, before the frozen ones.
+
+| ID | Build | Visible output | Verify | Status |
+|---|---|---|---|---|
+| D2-129 | Her 7 Dec: "se segno 2 ore e poi mi rendo conto che ce ne ho messe 4 e ho sbagliato a cliccare, non me lo fa fare". Cause: after the first answer `save_actual_time` forgets the question (`closed.pop`), so another button answers "non ho chiesto il tempo per questo task"; the question also lives only in memory and is lost when Render restarts. Now another time button under the same question replaces the saved value (her answer: a button, not the app); the open question survives a restart | The real time can be corrected | Tests: "2 h" then "4 h" → Notion holds 240, read back; the second answer says "Corretto"; after a restart the button still saves; a task never asked is still refused. Real check: she corrects one task on Telegram | ⬜ |
+| D2-130 | Her 7 Dec: "le ho detto sì, ho finito tutta la prima fase, e mi ha rimandato il programma di tutta la settimana fino a martedì prossimo". Cause: D2-080 runs the week review after every "ho finito X" and proposes the 7 days again. Marking the task Done was right: the next task is already in tomorrow's calendar, nothing has to be planned again. Now after "ho finito X" Dani only asks "quanto ci hai messo?" and, when a block of that task later today becomes free, adds one line: "Ho N ore libere oggi, vuoi anticipare Y?" (Y = the next open task of the priority order). No week plan; the week is proposed again only on Sunday (D2-128) or when she asks (/settimana) | "Ho finito" is calm | Tests: "ho finito X" with blocks for the rest of the week → no plan, the time question; with a free block today → the one line with the hours and Y; without free time → no line; the model is not asked to plan. Real check: she says "ho finito" on Telegram | ⬜ |
+| D2-131 | Walk-through on her phone of the 🟡 rows she uses every day: D2-121 (quanto ci hai messo), D2-128 (Sunday plan and Conferma tutto), D2-092 and D2-124 (the week the planner makes), D2-125 (riprogramma), D2-090 (Fatto / Non fatto), D2-089 (morning briefing), D2-091 (evening check-in). One at a time, in real use: each closes ✅ with the date of her check, or its bug becomes a new row before this one | The Dani I use every day works | Each listed row is ✅ or has a bug row; no listed row stays 🟡 | ⬜ |
+
+**Frozen until D2-131 is closed:** D2-115 to D2-120 (🟡 not in daily use
+stay as they are), D2-093, D2-096, D2-097, D2-099, the gap analysis, the M10
+evaluation set, M17–M19 rows still ⬜, Sprint 4–5, and everything in "Later".
+
 ## Sprint 4–5 (16 November – 18 December) — Dani on a real week
 
 Milestones only; steps get IDs when the sprint starts.
@@ -546,3 +565,4 @@ Stop and ask me (and propose a Decision Log) if a change:
 | 2026-12-03 | New row D2-123 (her 3 Dec): a project task's blocks follow the sub-phases of its Notion page, building weighs double, Earliest Start respected |
 | 2026-12-03 | Her answer of 3 Dec (evening): plan four weeks ahead, "riprogramma X a domani", High Focus away from period and tired days, the split of hours automatic, Sunday's plan confirmed with one yes. New rows D2-124 to D2-128; D2-118 becomes D2-126 and D2-115 is carried out as D2-127 |
 | 2026-12-06 | D2-128 fixed after her first real Sunday plan ("non va bene"): whole week, readable titles, no scraps, quarter-hour starts, the review note at the end. Her decision: the task deadlines are soft, the portfolio reviews stay official |
+| 2026-12-07 | New phase **Stabilizzazione** (her decision): no new feature until the daily flows work. New rows D2-129 (correct the real time with another button), D2-130 ("ho finito X" asks the time and offers free time today, no week plan; changes the D2-080 rule) and D2-131 (walk-through of the daily 🟡 rows). Every ⬜ row is frozen; no renumbering, the new IDs are the next free ones |
