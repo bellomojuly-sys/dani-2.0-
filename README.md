@@ -99,7 +99,7 @@ For the tests, coverage and mutation testing, install the dev tools too:
 
 ## Status
 
-Full roadmap with every microphase: [`docs/ROADMAP.md`](docs/ROADMAP.md). Study objectives: [`docs/STUDY-PLAN.md`](docs/STUDY-PLAN.md). Active now: **Stabilizzazione** (7 Dec): D2-129 (correct the real time of a task), D2-130 ("ho finito X" no longer sends the week), D2-131 (the daily flows checked on her phone). No new feature until D2-131 is closed.
+Full roadmap with every microphase: [`docs/ROADMAP.md`](docs/ROADMAP.md). Study objectives: [`docs/STUDY-PLAN.md`](docs/STUDY-PLAN.md). Active now: **Stabilizzazione** (7 Dec): D2-129 (correct the real time of a task, built, her Telegram check pending), **D2-130** ("ho finito X" no longer sends the week), D2-131 (the daily flows checked on her phone). No new feature until D2-131 is closed.
 
 | Step | What | State |
 |---|---|---|
@@ -174,7 +174,7 @@ Full roadmap with every microphase: [`docs/ROADMAP.md`](docs/ROADMAP.md). Study 
 | D2-091 | The week plan comes with the evening check-in only on Sunday | 🟡 1 Dec — built |
 | D2-092 | The week by project budgets: Monday to Saturday, Competenze 7 h, AMEXIO 6 h, Betsy 6 h (hours already in the calendar count), the other tasks only in the time left | 🟡 3 Dec — built |
 | D2-098 | Competence map: each measured area shows its sub-topic scores as bars | ✅ 2 Dec |
-| D2-129 | Correct a task's real time with another button; the question survives a restart | ⬜ |
+| D2-129 | Correct a task's real time with another button; the question survives a restart | 🟡 7 Dec `2cf323b` — her Telegram check pending |
 | D2-130 | "Ho finito X": only the time question and one line if time is free today, no week plan | ⬜ |
 | D2-131 | Walk-through on her phone of the 🟡 rows she uses every day | ⬜ |
 | D2-072 | Calendar page like Google Calendar: day / 3 days / week / month, any week, drag to move (preview → yes), event card | Built 🟡 26 Nov |
