@@ -39,7 +39,7 @@ history has no `at` and is unchanged. The proactive messages (morning briefing,
 Sunday plan, "quanto ci hai messo?") are still not in `conversations`: Dani does
 not see them when she answers them. That is a separate row if it causes a bug.
 
-Evidence — commit `D2-132`, tests `-k "remembered or weekday or domani_is_not_today
+Evidence — commit `9fa76c7`, tests `-k "remembered or weekday or domani_is_not_today
 or carry_their_time or recent_messages"`; five deliberate breaks (no bracket,
 UTC not converted, `at` dropped by the memory, no time in the fallback, no rule)
 each fail a test.

@@ -176,7 +176,7 @@ Full roadmap with every microphase: [`docs/ROADMAP.md`](docs/ROADMAP.md). Study 
 | D2-092 | The week by project budgets: Monday to Saturday, Competenze 7 h, AMEXIO 6 h, Betsy 6 h (hours already in the calendar count), the other tasks only in the time left | 🟡 3 Dec — built |
 | D2-098 | Competence map: each measured area shows its sub-topic scores as bars | ✅ 2 Dec |
 | D2-129 | Correct a task's real time with another button; the question survives a restart | 🟡 7 Dec `2cf323b` — her Telegram check pending |
-| D2-132 | An old message reaches the model with its day and time; every date in the prompt has its weekday | 🟡 10 Dec — her Telegram check pending |
+| D2-132 | An old message reaches the model with its day and time; every date in the prompt has its weekday | 🟡 10 Dec `9fa76c7` — her Telegram check pending |
 | D2-130 | "Ho finito X": only the time question and one line if time is free today, no week plan | ⬜ |
 | D2-131 | Walk-through on her phone of the 🟡 rows she uses every day | ⬜ |
 | D2-072 | Calendar page like Google Calendar: day / 3 days / week / month, any week, drag to move (preview → yes), event card | Built 🟡 26 Nov |
@@ -223,7 +223,7 @@ Every closed microphase can be traced to one commit and checked from the termina
 | D2-051 | `a0218c7` | An escaped feed name (`Bellomo\, Giulia`) and title are unescaped; a literal backslash survives | `-k "unescap"` (2) |
 | D2-055 | `ff6ee81` | Notion unchanged after a task proposal; created with read-back after yes; empty title, unknown area and a second Confirm refused | `-k "task_proposal or create_task or propose_task"` |
 | D2-098 | `5f45920` | Sub-scores reach the page in the order of the file, a 0 stays 0; out-of-range, unnamed and unmeasured sub-scores refused | `-k "competences"` (20) |
-| D2-132 | (this commit) | A remembered turn reaches the model with its Amsterdam day and time; a broken or zone-less time is refused; the prompt names each weekday | `-k "remembered or weekday or domani_is_not_today or carry_their_time or recent_messages"` (12) |
+| D2-132 | `9fa76c7` | A remembered turn reaches the model with its Amsterdam day and time; a broken or zone-less time is refused; the prompt names each weekday | `-k "remembered or weekday or domani_is_not_today or carry_their_time or recent_messages"` (12) |
 
 All 305 tests: `python3 -m pytest -v`. The tests never call the real API; `python3 main.py`, `python3 server.py` and `python3 evals.py` are the only live runs.
 
