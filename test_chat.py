@@ -34,9 +34,9 @@ class FakeChat:
 def test_system_prompt_carries_context_data_and_the_no_write_rule():
     system = build_chat_messages("Niente studio la domenica", STATE, [], "Cosa ho oggi?")[0]["content"]
     assert "Niente studio la domenica" in system
-    assert "2026-11-10 17:00-23:00 [lavoro] Turno ristorante" in system
-    assert "2026-11-13 all day [Università] Demo Sprint 3" in system
-    assert "2026-11-11 09:00-10:30 Portfolio" in system
+    assert "2026-11-10 (mar) 17:00-23:00 [lavoro] Turno ristorante" in system
+    assert "2026-11-13 (ven) all day [Università] Demo Sprint 3" in system
+    assert "2026-11-11 (mer) 09:00-10:30 Portfolio" in system
     assert "Finish the Notion client (University, 2026-11-12, P1 - Critical)" in system
     assert "in arrivo" in system
     assert "You cannot change the calendar or Notion" in system
@@ -121,7 +121,7 @@ def test_events_carry_a_reference_and_the_move_rule_replaces_the_no_write_rule()
     client = FakeToolChat("Va bene.")
     assert chat_turn(client, "", STATE, [], "ciao", PROPOSE_MOVE_SCHEMA) == {"text": "Va bene.", "move": None, "task": None, "plan": None, "mood": None, "delete": None, "done": None, "postpone": None, "reads": []}
     system = client.seen["messages"][0]["content"]
-    assert "- e1: 2026-11-10 17:00-23:00 [lavoro] Turno ristorante" in system
+    assert "- e1: 2026-11-10 (mar) 17:00-23:00 [lavoro] Turno ristorante" in system
     assert "call the propose_move tool" in system and "not connected yet" not in system
     assert client.seen["tools"] == [PROPOSE_MOVE_SCHEMA]
 
@@ -305,7 +305,7 @@ def test_the_week_after_is_listed_without_references():
              "later_events": later}
     text = describe_state(state)
     assert "The week after (overview only" in text
-    assert "- 2026-12-14 all day [Università] Review AMEXIO" in text and "e1:" not in text
+    assert "- 2026-12-14 (lun) all day [Università] Review AMEXIO" in text and "e1:" not in text
     assert "The week after" not in describe_state({**state, "later_events": []})
 
 
@@ -350,3 +350,35 @@ def test_mood_and_done_in_one_answer_both_come_back():
     turn = chat_turn(client, "", STATE, [], "sono stanca ma ho chiuso G00",
                      mood_schema=RECORD_MOOD_SCHEMA, done_schema=MARK_DONE_SCHEMA)
     assert turn["mood"] == {"energy": 2} and turn["done"] == {"tasks": ["t1"]}
+
+
+def test_the_prompt_gives_the_weekday_of_now_and_of_each_day():
+    """D2-132: the model is told the weekday, it does not work it out from the date."""
+    system = build_chat_messages("", STATE, [], "ciao")[0]["content"]
+    assert "Now: 2026-11-10T13:21:05+01:00 (Europe/Amsterdam), mar." in system
+    assert "The week shown: 2026-11-10 (mar) to 2026-11-16 (lun)." in system
+
+
+def test_a_remembered_turn_starts_with_its_day_and_time_in_amsterdam():
+    """D2-132: a turn read back from the memory carries "at" (UTC from Supabase)."""
+    history = [{"role": "user", "content": "domani review con Ruud", "at": "2026-12-07T17:30:00+00:00"},
+               {"role": "assistant", "content": "Ok.", "at": "2026-12-07T17:30:05.123+00:00"}]
+    messages = build_chat_messages("", STATE, history, "cosa ho domani?")
+    assert messages[1] == {"role": "user", "content": "[lun 7/12 18:30] domani review con Ruud"}
+    assert messages[2] == {"role": "assistant", "content": "[lun 7/12 18:30] Ok."}
+    assert "mean that day, not today" in messages[0]["content"]
+    assert messages[-1] == {"role": "user", "content": "cosa ho domani?"}
+
+
+def test_the_page_history_has_no_time_so_no_bracket_and_no_date_rule():
+    history = [{"role": "user", "content": "ciao"}]
+    messages = build_chat_messages("", STATE, history, "come va?")
+    assert messages[1] == {"role": "user", "content": "ciao"}
+    assert "mean that day, not today" not in messages[0]["content"]
+
+
+@pytest.mark.parametrize("at", ["ieri", None, "2026-12-07T17:30:00"])
+def test_a_remembered_turn_with_a_broken_or_naive_time_is_refused(at):
+    """A wrong time would put the turn on the wrong day: a clear error, never a guess."""
+    with pytest.raises(ValueError, match="remembered message"):
+        build_chat_messages("", STATE, [{"role": "user", "content": "x", "at": at}], "ciao")

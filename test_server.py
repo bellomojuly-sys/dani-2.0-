@@ -1012,7 +1012,10 @@ class FakeMemory:
         self.messages.append((channel, role, content))
 
     def recent_messages(self, channel, limit=24):
-        return [{"role": r, "content": c} for ch, r, c in self.messages if ch == channel][-limit:]
+        # Like Supabase, every turn comes back with when it was written (D2-132); a test may
+        # give a turn its own time as a fourth item.
+        return [{"role": m[1], "content": m[2], "at": m[3] if len(m) > 3 else NOW.isoformat()}
+                for m in self.messages if m[0] == channel][-limit:]
 
     def log_event(self, kind, ref="", detail=None):
         self.events.append((kind, ref))
@@ -1050,7 +1053,36 @@ def test_conversations_are_remembered_and_telegram_history_survives_a_restart(tm
                                       memory=memory, telegram=FakeTelegram()))
     _post(restarted, {"message": {"chat": {"id": 42}, "text": "come mi sentivo stamattina?"}})
     sent = chat.seen["messages"]
-    assert {"role": "user", "content": "ho dormito male"} in sent  # read back from the memory, not lost
+    assert {"role": "user", "content": "[mar 10/11 13:21] ho dormito male"} in sent  # read back, not lost
+
+
+def test_an_old_telegram_message_reaches_the_model_with_its_day_so_domani_is_not_today(tmp_path):
+    """D2-132, her 10 Dec: on Monday she wrote "domani pomeriggio ho la review con Ruud"; on
+    Thursday Dani said the review was "domani pomeriggio" again. The remembered turn now carries
+    the day it was written, and the prompt says such words mean that day."""
+    rig, memory = Rig(tmp_path), FakeMemory()
+    memory.messages.append(("telegram", "user", "domani pomeriggio ho la review con Ruud", "2026-12-07T17:30:00+00:00"))
+    memory.messages.append(("telegram", "assistant", "In bocca al lupo!", "2026-12-07T17:30:05+00:00"))
+    chat = FakeChat("Domani hai Betsy.")
+    http = TestClient(create_app(rig.live, rig.done.append, chat, None, None, rig.path, web_dir=None,
+                                 memory=memory, telegram=FakeTelegram()))
+    _post(http, {"message": {"chat": {"id": 42}, "text": "cosa ho domani?"}})
+    sent = chat.seen["messages"]
+    assert sent[1] == {"role": "user", "content": "[lun 7/12 18:30] domani pomeriggio ho la review con Ruud"}
+    assert sent[2]["content"].startswith("[lun 7/12 18:30] ")
+    assert "mean that day, not today" in sent[0]["content"]
+    assert sent[-1] == {"role": "user", "content": "cosa ho domani?"}  # the new message has no bracket
+
+
+def test_without_the_memory_store_the_telegram_turns_kept_here_carry_their_time_too(tmp_path):
+    rig, chat = Rig(tmp_path), FakeChat("Ok.")
+    http = TestClient(create_app(rig.live, rig.done.append, chat, None, None, rig.path, web_dir=None,
+                                 telegram=FakeTelegram()))
+    _post(http, {"message": {"chat": {"id": 42}, "text": "domani dentista"}})
+    _post(http, {"message": {"chat": {"id": 42}, "text": "e poi?"}})
+    stamp = f"[{['lun', 'mar', 'mer', 'gio', 'ven', 'sab', 'dom'][rig.live.clock().weekday()]} "
+    assert chat.seen["messages"][1]["content"].startswith(stamp)
+    assert chat.seen["messages"][1]["content"].endswith("] domani dentista")
 
 
 def test_reminders_have_done_and_not_done_buttons_and_her_reaction_is_recorded(tmp_path):

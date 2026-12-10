@@ -12,7 +12,9 @@ separate provider (OpenAI) with its own key, so it is optional.
 """
 
 import json
+from datetime import date, datetime
 
+from models import AMSTERDAM
 from persona import PERSONA
 from postpone import POSTPONE_RULE
 
@@ -26,24 +28,57 @@ def _clock(iso):
     return iso[11:16]
 
 
+# D2-132: the model is given the weekday, it does not work it out from the date.
+WEEKDAYS = ["lun", "mar", "mer", "gio", "ven", "sab", "dom"]
+HISTORY_DATE_RULE = (
+    "Earlier turns of the conversation start with the day and time they were written, in square brackets. "
+    "Words like 'oggi', 'domani' or 'stasera' inside them mean that day, not today: an appointment she "
+    "mentioned for 'domani' three days ago is in the past now. Only the calendar above says what she has "
+    "today and tomorrow. Never start your own answer with such a bracket."
+)
+
+
+def _weekday(iso):
+    """'2026-12-11...' -> 'ven'."""
+    return WEEKDAYS[date.fromisoformat(iso[:10]).weekday()]
+
+
+def _day(iso):
+    """'2026-12-11...' -> '2026-12-11 (ven)'."""
+    return f"{iso[:10]} ({_weekday(iso)})"
+
+
+def _written(at):
+    """When a remembered turn was written, in Amsterdam time: '[lun 7/12 18:30]'."""
+    try:
+        moment = datetime.fromisoformat(at)
+    except (TypeError, ValueError):
+        raise ValueError(f"a remembered message has no valid time: {at!r}") from None
+    if moment.tzinfo is None:
+        raise ValueError(f"a remembered message has a time without a time zone: {at!r}")
+    local = moment.astimezone(AMSTERDAM)
+    return f"[{WEEKDAYS[local.weekday()]} {local.day}/{local.month} {local:%H:%M}]"
+
+
 def describe_state(state):
     """Turn the dashboard data into the plain lines the model reads."""
-    lines = [f"Now: {state['now']} (Europe/Amsterdam). The week shown: {state['days'][0]} to {state['days'][-1]}."]
+    lines = [f"Now: {state['now']} (Europe/Amsterdam), {_weekday(state['now'])}. "
+             f"The week shown: {_day(state['days'][0])} to {_day(state['days'][-1])}."]
     lines.append("Calendar events this week (the name in front, e1, e2..., is the event reference):")
     for number, event in enumerate(state["events"], 1):
         when = "all day" if event["all_day"] else f"{_clock(event['start'])}-{_clock(event['end'])}"
-        lines.append(f"- e{number}: {event['start'][:10]} {when} [{event['calendar']}] {event['title']}")
+        lines.append(f"- e{number}: {_day(event['start'])} {when} [{event['calendar']}] {event['title']}")
     if not state["events"]:
         lines.append("- none")
     lines.append("Planned study blocks (proposed by the planner, not in the calendar):")
     for block in state["blocks"]:
-        lines.append(f"- {block['start'][:10]} {_clock(block['start'])}-{_clock(block['end'])} {block['title']}")
+        lines.append(f"- {_day(block['start'])} {_clock(block['start'])}-{_clock(block['end'])} {block['title']}")
     later = state.get("later_events") or []
     if later:
         lines.append("The week after (overview only: these have no reference and cannot be moved from here):")
         for event in later:
             when = "all day" if event["all_day"] else f"{_clock(event['start'])}-{_clock(event['end'])}"
-            lines.append(f"- {event['start'][:10]} {when} [{event['calendar']}] {event['title']}")
+            lines.append(f"- {_day(event['start'])} {when} [{event['calendar']}] {event['title']}")
     done = state.get("recent_done") or []
     if done:
         lines.append("Closed in the last 7 days (Done in Notion, the date is the last edit): what she already finished:")
@@ -141,6 +176,9 @@ def build_chat_messages(context, state, history, message, can_move=False, can_ta
     ``history`` is what the page sends back: a list of {"role", "content"}.
     Only "user" and "assistant" turns are kept (a "system" turn from the page
     would be a way to rewrite Dani's rules), and only the last MAX_HISTORY.
+    A turn read back from the memory also has "at", when it was written
+    (D2-132): its text reaches the model after that day and time, so a
+    "domani" written on Monday is not read as tomorrow on Thursday.
     """
     if not message.strip():
         raise ValueError("the message is empty")
@@ -154,10 +192,13 @@ def build_chat_messages(context, state, history, message, can_move=False, can_ta
         f"{describe_state(state)}"
     )
     turns = [
-        {"role": turn["role"], "content": turn["content"]}
+        {"role": turn["role"],
+         "content": f"{_written(turn['at'])} {turn['content']}" if "at" in turn else turn["content"]}
         for turn in history
         if turn.get("role") in ("user", "assistant") and isinstance(turn.get("content"), str)
     ]
+    if any("at" in turn for turn in history):
+        system += "\n\n" + HISTORY_DATE_RULE
     return [{"role": "system", "content": system}] + turns[-MAX_HISTORY:] + [
         {"role": "user", "content": message.strip()}
     ]

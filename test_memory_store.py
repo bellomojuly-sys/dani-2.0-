@@ -46,9 +46,13 @@ def test_every_request_carries_the_key_and_logs_say_which_agent_wrote_them():
 
 
 def test_recent_messages_come_back_oldest_first_as_chat_history():
-    http = FakeHTTP([[{"role": "assistant", "content": "b"}, {"role": "user", "content": "a"}]])
+    http = FakeHTTP([[{"at": "2026-12-07T17:31:00+00:00", "role": "assistant", "content": "b"},
+                      {"at": "2026-12-07T17:30:00+00:00", "role": "user", "content": "a"}]])
     history = Memory("https://x", "K", http).recent_messages("telegram", 2)
-    assert history == [{"role": "user", "content": "a"}, {"role": "assistant", "content": "b"}]
+    # D2-132: each turn keeps when it was written, so the chat can tell an old "domani" from today's
+    assert history == [{"role": "user", "content": "a", "at": "2026-12-07T17:30:00+00:00"},
+                       {"role": "assistant", "content": "b", "at": "2026-12-07T17:31:00+00:00"}]
+    assert "select=at%2Crole%2Ccontent" in http.calls[0][1]
     assert "channel=eq.telegram" in http.calls[0][1] and "order=at.desc" in http.calls[0][1] and "limit=2" in http.calls[0][1]
 
 

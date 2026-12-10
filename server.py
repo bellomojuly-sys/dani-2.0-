@@ -1313,7 +1313,9 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
         except HTTPException as failure:
             tell(f"Non riesco a risponderti adesso: {failure.detail}")
             return
-        telegram_history.extend([{"role": "user", "content": text}, {"role": "assistant", "content": answer["reply"]}])
+        written = live.clock().isoformat()  # D2-132: an old turn reaches the model with its day and time
+        telegram_history.extend([{"role": "user", "content": text, "at": written},
+                                 {"role": "assistant", "content": answer["reply"], "at": written}])
         del telegram_history[:-24]
         remember("log_message", "telegram", "user", text)
         remember("log_message", "telegram", "assistant", answer["reply"])

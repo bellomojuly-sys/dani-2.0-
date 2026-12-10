@@ -64,10 +64,12 @@ class Memory:
         return self._insert("conversations", {"channel": channel, "role": role, "content": content, "agent": self.agent})
 
     def recent_messages(self, channel, limit=24):
-        """The last ``limit`` turns of a channel, oldest first, as chat history."""
-        rows = self._select("conversations", select="role,content", channel=f"eq.{channel}",
+        """The last ``limit`` turns of a channel, oldest first, as chat history.
+        Each turn keeps ``at``, when it was written (D2-132): the chat shows it
+        to the model, so an old "domani" is not read as tomorrow."""
+        rows = self._select("conversations", select="at,role,content", channel=f"eq.{channel}",
                             order="at.desc", limit=str(limit))
-        return [{"role": row["role"], "content": row["content"]} for row in reversed(rows)]
+        return [{"role": row["role"], "content": row["content"], "at": row["at"]} for row in reversed(rows)]
 
     def log_event(self, kind, ref="", detail=None):
         """Record something Dani did on her own; returns the event id."""

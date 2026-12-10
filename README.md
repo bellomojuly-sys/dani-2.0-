@@ -55,6 +55,7 @@ A terminal program where one LLM chooses between three Python tools and returns 
 | 2026-12-03 | The week is planned by hours per project (Competenze at least 7 h, AMEXIO 6 h, Betsy 6 h), Monday to Saturday, by deterministic code; the other tasks get only the time left | One 60-minute block per task in the first free hole gave my priorities one hour each and filled next week with Dani tasks. Hours per project are how I think about my week; the split by context comes next (D2-115). Full text: `docs/DECISION-LOG-D2-092-week-budgets.md` |
 | 2026-11-30 | Dani may search and read everything I share with its Notion integration, not only an allow-list | The sharing in Notion is the boundary I already control; read-only; an id is accepted only if search returned it. Full text: `docs/DECISION-LOG-D2-085-whole-notion.md` |
 | 2026-12-06 | A portfolio review that does not fit is one calm line at the end of a plan, never the "⚠️ Attenta" on top; the top line speaks only of the plan's own blocks | Her 6 Dec: "se questa settimana è G02, perché mi parla di G03?"; the reviews stay official (`docs/DECISION-LOG-D2-128-review-note.md`) |
+| 2026-12-10 | Remembered chat turns reach the model with their day and time in brackets, not only today's turns | A dateless history made Dani read Monday's "domani" as Thursday's tomorrow; keeping the turns keeps the thread across days, the time makes them safe. On DeepSeek 3/3 wrong answers before, 0/3 after (`docs/DECISION-LOG-D2-132-message-time.md`) |
 
 ## How to run
 
@@ -99,7 +100,7 @@ For the tests, coverage and mutation testing, install the dev tools too:
 
 ## Status
 
-Full roadmap with every microphase: [`docs/ROADMAP.md`](docs/ROADMAP.md). Study objectives: [`docs/STUDY-PLAN.md`](docs/STUDY-PLAN.md). Active now: **Stabilizzazione** (7 Dec): D2-129 (correct the real time of a task, built, her Telegram check pending), **D2-130** ("ho finito X" no longer sends the week), D2-131 (the daily flows checked on her phone). No new feature until D2-131 is closed.
+Full roadmap with every microphase: [`docs/ROADMAP.md`](docs/ROADMAP.md). Study objectives: [`docs/STUDY-PLAN.md`](docs/STUDY-PLAN.md). Active now: **Stabilizzazione** (7 Dec): D2-129 (correct the real time of a task, built, her Telegram check pending), **D2-132** (an old message keeps its day, built, her Telegram check pending), **D2-130** ("ho finito X" no longer sends the week), D2-131 (the daily flows checked on her phone). No new feature until D2-131 is closed.
 
 | Step | What | State |
 |---|---|---|
@@ -175,6 +176,7 @@ Full roadmap with every microphase: [`docs/ROADMAP.md`](docs/ROADMAP.md). Study 
 | D2-092 | The week by project budgets: Monday to Saturday, Competenze 7 h, AMEXIO 6 h, Betsy 6 h (hours already in the calendar count), the other tasks only in the time left | 🟡 3 Dec — built |
 | D2-098 | Competence map: each measured area shows its sub-topic scores as bars | ✅ 2 Dec |
 | D2-129 | Correct a task's real time with another button; the question survives a restart | 🟡 7 Dec `2cf323b` — her Telegram check pending |
+| D2-132 | An old message reaches the model with its day and time; every date in the prompt has its weekday | 🟡 10 Dec — her Telegram check pending |
 | D2-130 | "Ho finito X": only the time question and one line if time is free today, no week plan | ⬜ |
 | D2-131 | Walk-through on her phone of the 🟡 rows she uses every day | ⬜ |
 | D2-072 | Calendar page like Google Calendar: day / 3 days / week / month, any week, drag to move (preview → yes), event card | Built 🟡 26 Nov |
@@ -221,6 +223,7 @@ Every closed microphase can be traced to one commit and checked from the termina
 | D2-051 | `a0218c7` | An escaped feed name (`Bellomo\, Giulia`) and title are unescaped; a literal backslash survives | `-k "unescap"` (2) |
 | D2-055 | `ff6ee81` | Notion unchanged after a task proposal; created with read-back after yes; empty title, unknown area and a second Confirm refused | `-k "task_proposal or create_task or propose_task"` |
 | D2-098 | `5f45920` | Sub-scores reach the page in the order of the file, a 0 stays 0; out-of-range, unnamed and unmeasured sub-scores refused | `-k "competences"` (20) |
+| D2-132 | (this commit) | A remembered turn reaches the model with its Amsterdam day and time; a broken or zone-less time is refused; the prompt names each weekday | `-k "remembered or weekday or domani_is_not_today or carry_their_time or recent_messages"` (12) |
 
 All 305 tests: `python3 -m pytest -v`. The tests never call the real API; `python3 main.py`, `python3 server.py` and `python3 evals.py` are the only live runs.
 
