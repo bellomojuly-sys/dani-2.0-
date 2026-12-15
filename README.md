@@ -176,7 +176,7 @@ Full roadmap with every microphase: [`docs/ROADMAP.md`](docs/ROADMAP.md). Study 
 | D2-092 | The week by project budgets: Monday to Saturday, Competenze 7 h, AMEXIO 6 h, Betsy 6 h (hours already in the calendar count), the other tasks only in the time left | 🟡 3 Dec — built |
 | D2-098 | Competence map: each measured area shows its sub-topic scores as bars | ✅ 2 Dec |
 | D2-129 | Correct a task's real time with another button; the question survives a restart | 🟡 7 Dec `2cf323b` — her Telegram check pending |
-| D2-130 | "Ho finito X": only the time question and one line if time is free today, no week plan | ⬜ |
+| D2-130 | "Ho finito X": the time question, then "hai finito anche quello?" for a block of X later today, or "vuoi anticipare Y?" with 30 min free; her yes moves Y's next block to today. No week plan | 🟡 15 Dec `88b6add` — walk-through and her Telegram check pending |
 | D2-131 | Walk-through on her phone of the 🟡 rows she uses every day | ⬜ |
 | D2-072 | Calendar page like Google Calendar: day / 3 days / week / month, any week, drag to move (preview → yes), event card | Built 🟡 26 Nov |
 | D2-054 | Whisper live; phone audio sent as `.m4a` | Done 23 Nov |
