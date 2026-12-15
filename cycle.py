@@ -33,8 +33,45 @@ class CycleSettings(BaseModel):
     confirmed: bool = False
 
 
+def _phase_of_day(day, settings):
+    """The phase of cycle day ``day`` (1 = first day of the period)."""
+    ovulation = settings.cycle_length - 14  # the luteal phase is ~14 days long
+    if day <= settings.period_length:
+        phase = "mestruale"
+    elif day < ovulation - 1:
+        phase = "follicolare"
+    elif day <= ovulation + 1:
+        phase = "ovulatoria"
+    else:
+        phase = "luteale"
+    if settings.cycle_length - day < 3 and phase == "luteale":
+        phase = "in arrivo"
+    return phase
+
+
+def _phase_days(day, settings):
+    """D2-141: the first and last cycle day of the phase that ``day`` is in.
+
+    Found with the same rule as the phase itself (``_phase_of_day``), walking
+    back and forward while the phase stays the same, so the dates can never
+    disagree with the phase name."""
+    phase = _phase_of_day(day, settings)
+    first = last = day
+    while first > 1 and _phase_of_day(first - 1, settings) == phase:
+        first -= 1
+    while last < settings.cycle_length and _phase_of_day(last + 1, settings) == phase:
+        last += 1
+    return first, last
+
+
 def estimate_phase(today, settings):
-    """Return {"phase", "day", "late_days", "hint", "estimated", "next_start"} for ``today``.
+    """Return {"phase", "day", "late_days", "hint", "estimated", "next_start",
+    "phase_start", "phase_end"} for ``today``.
+
+    ``phase_start`` and ``phase_end`` (D2-141) are the dates of the current
+    phase. For a period that is due but not confirmed, the phase began three
+    days before the expected start and its end is unknown (None): it ends
+    when she says the period has started.
 
     ``day`` is the cycle day (1 = first day of the period). When the start is
     only expected (not confirmed) and is today or already past, the phase is
@@ -52,23 +89,16 @@ def estimate_phase(today, settings):
             "hint": HINTS["in arrivo"],
             "estimated": True,
             "next_start": start,
+            "phase_start": start - timedelta(days=3),
+            "phase_end": None,
         }
     while start > today:  # a future start: the current cycle began one length earlier
         start -= timedelta(days=settings.cycle_length)
     day = (today - start).days % settings.cycle_length + 1
-    ovulation = settings.cycle_length - 14  # the luteal phase is ~14 days long
-    if day <= settings.period_length:
-        phase = "mestruale"
-    elif day < ovulation - 1:
-        phase = "follicolare"
-    elif day <= ovulation + 1:
-        phase = "ovulatoria"
-    else:
-        phase = "luteale"
-    if settings.cycle_length - day < 3 and phase == "luteale":
-        phase = "in arrivo"
+    phase = _phase_of_day(day, settings)
     cycles_done = (today - start).days // settings.cycle_length
     next_start = start + timedelta(days=settings.cycle_length * (cycles_done + 1))
+    first, last = _phase_days(day, settings)
     return {
         "phase": phase,
         "day": day,
@@ -78,6 +108,8 @@ def estimate_phase(today, settings):
         # is counted forward from it, so it is an estimate again.
         "estimated": not settings.confirmed or cycles_done > 0,
         "next_start": next_start,
+        "phase_start": today - timedelta(days=day - first),
+        "phase_end": today + timedelta(days=last - day),
     }
 
 

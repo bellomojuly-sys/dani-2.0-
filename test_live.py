@@ -182,6 +182,16 @@ def test_cycle_is_in_the_state_only_when_set():
     assert cycle["phase"] == "in arrivo" and cycle["late_days"] == 2 and cycle["next_start"] == "2026-11-08"
 
 
+def test_the_state_has_the_phase_dates_as_text_for_the_oggi_page():
+    # D2-141: a confirmed start on 8 Nov → 10 Nov is day 3, the period runs 8–12 Nov.
+    settings = UserSettings(cycle=CycleSettings(start=date(2026, 11, 8), confirmed=True))
+    cycle = _live().state(settings)["cycle"]
+    assert (cycle["phase"], cycle["phase_start"], cycle["phase_end"]) == ("mestruale", "2026-11-08", "2026-11-12")
+    late = _live().state(UserSettings(cycle=CycleSettings(start=date(2026, 11, 8))))["cycle"]
+    assert (late["phase_start"], late["phase_end"]) == ("2026-11-05", None)  # no end date is invented
+
+
+
 def test_a_rejected_block_is_not_planned_but_the_task_stays_listed():
     live = _live()
     live.refresh("all")

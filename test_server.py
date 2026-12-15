@@ -178,6 +178,16 @@ def test_started_today_confirms_the_cycle_and_keeps_the_lengths(rig):
     assert (state["phase"], state["day"], state["estimated"]) == ("mestruale", 1, False)
 
 
+def test_the_health_page_reads_the_saved_cycle_and_waits_for_the_rest(rig):
+    # D2-142: no cycle yet → every section is a placeholder; after "È iniziato oggi" the cycle section has data.
+    sections = rig.http.get("/api/health").json()["sections"]
+    assert [s["key"] for s in sections][:4] == ["sonno", "energia", "integratori", "ciclo"]
+    assert all(s["data"] is None and s["placeholder"] for s in sections)
+    rig.http.post("/api/cycle/started")
+    cycle = next(s for s in rig.http.get("/api/health").json()["sections"] if s["key"] == "ciclo")
+    assert (cycle["data"]["phase"], cycle["data"]["phase_start"], cycle["placeholder"]) == ("mestruale", "2026-11-10", None)
+
+
 def test_started_today_works_without_previous_cycle_settings(rig):
     assert rig.http.post("/api/cycle/started").json()["cycle_length"] == 28
 

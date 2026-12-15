@@ -84,3 +84,34 @@ def test_the_period_and_the_days_just_before_it_are_light_days():
 def test_an_unconfirmed_start_counts_only_for_the_period_length():
     cycle = CycleSettings(start=date(2026, 12, 1), period_length=5, confirmed=False)
     assert [low_energy_day(date(2026, 12, day), cycle) for day in (1, 5, 6, 20)] == [True, True, False, False]
+
+
+# D2-141: the phase has a start and an end date, shown on the "Oggi" page.
+
+@pytest.mark.parametrize(
+    "today, start, end",
+    [
+        (date(2026, 11, 13), date(2026, 11, 11), date(2026, 11, 15)),  # mestruale, days 1–5
+        (date(2026, 11, 16), date(2026, 11, 16), date(2026, 11, 22)),  # follicolare, first day
+        (date(2026, 11, 22), date(2026, 11, 16), date(2026, 11, 22)),  # follicolare, last day
+        (date(2026, 11, 24), date(2026, 11, 23), date(2026, 11, 25)),  # ovulatoria, days 13–15
+        (date(2026, 12, 1), date(2026, 11, 26), date(2026, 12, 5)),    # luteale, days 16–25
+        (date(2026, 12, 7), date(2026, 12, 6), date(2026, 12, 8)),     # in arrivo, the day before the next start
+    ],
+)
+def test_the_phase_has_its_start_and_end_dates(today, start, end):
+    result = estimate_phase(today, CONFIRMED)
+    assert (result["phase_start"], result["phase_end"]) == (start, end)
+
+
+def test_phase_dates_in_a_later_cycle_are_counted_from_its_own_start():
+    result = estimate_phase(date(2026, 12, 15), CONFIRMED)  # day 7 of the cycle that began 9 Dec
+    assert result["phase"] == "follicolare"
+    assert (result["phase_start"], result["phase_end"]) == (date(2026, 12, 14), date(2026, 12, 20))
+
+
+def test_a_late_period_has_a_start_but_no_end_date():
+    result = estimate_phase(date(2026, 11, 10), CycleSettings(start=date(2026, 11, 8)))
+    assert result["phase"] == "in arrivo"
+    assert result["phase_start"] == date(2026, 11, 5)  # three days before the expected start
+    assert result["phase_end"] is None  # it ends when she says it started: no date is invented

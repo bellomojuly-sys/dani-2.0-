@@ -315,7 +315,8 @@ class Live:
         cycle = None
         if settings.cycle is not None:
             cycle = estimate_phase(today, settings.cycle)
-            cycle["next_start"] = cycle["next_start"].isoformat()
+            for field in ("next_start", "phase_start", "phase_end"):
+                cycle[field] = cycle[field] and cycle[field].isoformat()
 
         return {
             "now": now.isoformat(timespec="seconds"),

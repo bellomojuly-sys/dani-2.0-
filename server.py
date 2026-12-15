@@ -81,6 +81,7 @@ from types import SimpleNamespace
 from forecast import describe as describe_forecast
 from actual_time import parse_minutes, say_minutes
 from cycle import CycleSettings
+from health import health_sections
 from store import (
     SETTINGS_FILE,
     UserSettings,
@@ -865,6 +866,11 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
     def get_forecast():
         data = current_forecast()
         return {"rows": data["rows"], "lines": describe_forecast(data["rows"]), "error": data["error"]}
+
+    @api.get("/health")
+    def get_health():
+        """D2-142: the sections of the "Salute" page, in her order."""
+        return {"sections": health_sections(live.clock().date(), settings().cycle)}
 
     @api.get("/mood")
     def get_mood():
