@@ -56,6 +56,7 @@ A terminal program where one LLM chooses between three Python tools and returns 
 | 2026-11-30 | Dani may search and read everything I share with its Notion integration, not only an allow-list | The sharing in Notion is the boundary I already control; read-only; an id is accepted only if search returned it. Full text: `docs/DECISION-LOG-D2-085-whole-notion.md` |
 | 2026-12-06 | A portfolio review that does not fit is one calm line at the end of a plan, never the "⚠️ Attenta" on top; the top line speaks only of the plan's own blocks | Her 6 Dec: "se questa settimana è G02, perché mi parla di G03?"; the reviews stay official (`docs/DECISION-LOG-D2-128-review-note.md`) |
 | 2026-12-15 | Telegram is only for quick messages: today's tasks in the morning, "ho fatto X" with the real time, new tasks, the evening check-in that marks what she did. Plans and reviews in the middle of the week go to the app | Four rounds of shortening single messages did not stop "troppo lunghi, troppo complicati": the cause was Telegram used as the main screen (`docs/DECISION-LOG-telegram-quick-messages.md`) |
+| 2026-12-15 | The daily motivational sentence is one of 100 fixed sentences in the code, chosen by the date, at the end of the morning message on Telegram (not WhatsApp, not written by the model) | Free, deterministic and testable; the morning message stays without the model; WhatsApp is paid or against its terms (`docs/DECISION-LOG-D2-132-motivation.md`) |
 
 ## How to run
 
@@ -100,7 +101,7 @@ For the tests, coverage and mutation testing, install the dev tools too:
 
 ## Status
 
-Full roadmap with every microphase: [`docs/ROADMAP.md`](docs/ROADMAP.md). Study objectives: [`docs/STUDY-PLAN.md`](docs/STUDY-PLAN.md). Active now: **D2-133** (15 Dec, her decision): the "Oggi" page as tiles with a Salute section; then D2-134 (workouts / 208) and D2-135 (steps). Still open from **Stabilizzazione** (7 Dec): D2-129 (correct the real time of a task, built, her Telegram check pending), **D2-130** ("ho finito X" no longer sends the week), D2-131 (the daily flows checked on her phone). 
+Full roadmap with every microphase: [`docs/ROADMAP.md`](docs/ROADMAP.md). Study objectives: [`docs/STUDY-PLAN.md`](docs/STUDY-PLAN.md). Active now: **Stabilizzazione** (7 Dec): D2-130 closed 15 Dec; D2-131 (the daily flows checked on her phone) stays open and is done gradually; new features restart: D2-132 built, **D2-133** active (the "Oggi" page as tiles with a Salute section), then D2-134 and D2-135 — (her decision, 15 Dec). 
 
 | Step | What | State |
 |---|---|---|
@@ -176,11 +177,13 @@ Full roadmap with every microphase: [`docs/ROADMAP.md`](docs/ROADMAP.md). Study 
 | D2-092 | The week by project budgets: Monday to Saturday, Competenze 7 h, AMEXIO 6 h, Betsy 6 h (hours already in the calendar count), the other tasks only in the time left | 🟡 3 Dec — built |
 | D2-098 | Competence map: each measured area shows its sub-topic scores as bars | ✅ 2 Dec |
 | D2-129 | Correct a task's real time with another button; the question survives a restart | 🟡 7 Dec `2cf323b` — her Telegram check pending |
-| D2-130 | "Ho finito X": the time question, then "hai finito anche quello?" for a block of X later today, or "vuoi anticipare Y?" with 30 min free; her yes moves Y's next block to today. No week plan | 🟡 15 Dec `88b6add` — walk-through and her Telegram check pending |
-| D2-131 | Walk-through on her phone of the 🟡 rows she uses every day | ⬜ |
+| D2-130 | "Ho finito X": the time question, then "hai finito anche quello?" for a block of X later today, or "vuoi anticipare Y?" with 30 min free; her yes moves Y's next block to today. No week plan | ✅ 15 Dec `88b6add` — closed on her decision, Telegram check inside D2-131 |
+| D2-131 | Walk-through on her phone of the 🟡 rows she uses every day | Open, done gradually |
+| D2-132 | A motivational sentence as the last line of the morning message on Telegram: 100 fixed sentences, one per day by date | 🟡 15 Dec — her review of the sentences and a real morning pending |
 | D2-133 | The "Oggi" page as tiles, with a Salute section | ▶ active 15 Dec |
 | D2-134 | Workouts in the year: N / 208, expected by today, behind or ahead, skipped by 31 Dec | ⬜ |
 | D2-135 | Steps tile: by hand, then from Fitbit | ⬜ |
+| D2-136 | Classes tile (dance, step, zumba), apart from the 208 | ⬜ |
 | D2-072 | Calendar page like Google Calendar: day / 3 days / week / month, any week, drag to move (preview → yes), event card | Built 🟡 26 Nov |
 | D2-054 | Whisper live; phone audio sent as `.m4a` | Done 23 Nov |
 | D2-038 | Online on Render | After the demo (secrets on Render) |

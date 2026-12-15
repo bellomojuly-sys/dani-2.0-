@@ -12,7 +12,9 @@ quote, a question) and nobody could read it. Now it holds only:
     is past or within a week;
   - a warning for two events that overlap (a block "a lezione" is meant to sit
     inside a lesson, so that pair is not a conflict);
-  - the cycle phase in one line, because she plans around it.
+  - the cycle phase in one line, because she plans around it;
+  - since D2-132, a short motivational sentence as the last line, every day
+    (her 15 Dec: "una pillola motivazionale" with the morning plan).
 
 Mail lives in the dashboard, not here. A pure function of the dashboard
 state, without the model: no tokens, the same text for the same day, every
@@ -20,6 +22,8 @@ line checkable against the calendar.
 """
 
 from datetime import date
+
+from motivation import sentence_for
 
 WEEKDAYS = ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"]
 MONTHS = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio",
@@ -109,4 +113,5 @@ def build_briefing(state, focus=None, mood=None):
         extra.append(f"Ciclo: fase {cycle['phase']} (stima). {cycle['hint']}".strip())
     if extra:
         lines += [""] + extra
+    lines += ["", sentence_for(day)]  # D2-132: every day, Sunday and an empty day included
     return {"title": title, "text": "\n".join(lines)}
