@@ -37,6 +37,8 @@ from delete_events import PROPOSE_DELETE_SCHEMA, DeleteProposal, build_delete_pr
 from plan_message import (OldBlock, PlanProposal, describe_plan, describe_removal, plan_reasoning, review_note,
                           verdict)
 from week_review import describe_review, review_week
+from after_done import (AnticipateProposal, LaterBlockQuestion, ask_anticipate, ask_later_block, build_anticipate,
+                        describe_anticipate, free_minutes, later_block_today, next_task)
 from mail_client import by_priority, mail_priority
 from postpone import POSTPONE_SCHEMA, PostponeProposal, build_postpone, describe_postpone, say_day
 from done_tasks import MARK_DONE_SCHEMA, DoneRecord, DoneTask, build_done, describe_done, task_refs
@@ -75,6 +77,7 @@ import hashlib
 from telegram_client import read_update
 from wake_call import Morning, new_question, twiml_done, twiml_question, wake_time_today
 from urllib.parse import parse_qsl
+from types import SimpleNamespace
 from forecast import describe as describe_forecast
 from actual_time import parse_minutes, say_minutes
 from cycle import CycleSettings
@@ -580,10 +583,48 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
             for task in marked:
                 ask_time_for(task.id, task.title)
             answer["ask_time"] = [{"id": task.id, "title": task.title} for task in marked]
-        followup = review_and_replan("Ho appena segnato come fatti: " + "; ".join(t.title for t in marked) + ".")
+        followup = after_done(marked, state)
         if followup is not None:
-            answer["followup"] = followup  # D2-080: the week again, now that this is done
+            answer["followup"] = followup  # D2-130: one short question, never the week again
         return answer
+
+    def visible_events():
+        hidden = {entry.key for entry in settings().hidden_events}
+        return [event for event in live.events + live.later_events if event.key not in hidden]
+
+    def after_done(marked, state):
+        """D2-130, her 15 Dec: after "ho finito X" only "hai finito anche quello?" for a block
+        of X later today, else "vuoi anticipare Y?" when today has free time. No week plan."""
+        now = live.clock()
+        if delete_event is not None:
+            for task in marked:
+                block = later_block_today(task, visible_events(), now)
+                if block is not None:
+                    question = LaterBlockQuestion(id=uuid.uuid4().hex[:8], task_title=task.title,
+                                                  event_key=block.key, title=block.title, start=block.start, end=block.end)
+                    proposals[question.id] = question
+                    return {"reply": ask_later_block(question), "proposal": question.model_dump(mode="json")}
+        return anticipate_offer({task.id for task in marked}, state)
+
+    def anticipate_offer(skip_ids, state=None):
+        """"Vuoi anticipare Y?": Y is the first open task of her order (not one just closed,
+        not one she put off to a later day); None without free time or without calendar writes."""
+        if create_block is None:
+            return None
+        state = state or live.state(settings())
+        today = live.clock().date()
+        later = {task_id for task_id, day in settings().postponed.items() if day > today}
+        tasks = [SimpleNamespace(id=row["id"], title=row["title"]) for row in state["tasks"]]
+        task = next_task(tasks, set(skip_ids) | later)
+        if task is None:
+            return None
+        now, events = live.clock(), visible_events()
+        proposal = build_anticipate(task, events, now, uuid.uuid4().hex[:8])
+        if proposal is None or (proposal.move_key is not None and move_event is None):
+            return None
+        proposals[proposal.id] = proposal
+        return {"reply": ask_anticipate(free_minutes(events, now), task.title),
+                "proposal": proposal.model_dump(mode="json")}
 
     def chat_answer(body: ChatBody, old_blocks=()):
         """One chat turn. ``old_blocks`` (D2-080) are study blocks the week review
@@ -980,6 +1021,25 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
             return {"ok": True, "title": proposal.title, "read_back": True,
                     "message": f"Fatto: «{proposal.title}» ripianificato da {say_day(proposal.from_day)}"
                                + (f", tolti {removed} blocchi." if removed else ".")}
+        if isinstance(proposal, LaterBlockQuestion):
+            # D2-130, her yes to "hai finito anche quello?": the block goes, then the free time is offered.
+            event = find_event_anywhere(proposal.event_key)
+            if event is not None:
+                try:
+                    delete_event(event)
+                except (RuntimeError, ValueError) as failure:
+                    raise HTTPException(status_code=502, detail=str(failure))
+            del proposals[body.id]  # confirming twice changes nothing more
+            live.refresh("calendar")
+            gone = all(e.key != proposal.event_key for e in live.events)
+            answer = {"ok": True, "title": proposal.title, "read_back": gone,
+                      "message": f"Tolto il blocco delle {proposal.start:%H:%M}."}
+            followup = anticipate_offer(set())
+            if followup is not None:
+                answer["followup"] = followup
+            return answer
+        if isinstance(proposal, AnticipateProposal):
+            return confirm_anticipate(body.id, proposal)
         if isinstance(proposal, ParkProposal):
             try:
                 park_idea(proposal.title)
@@ -1089,6 +1149,33 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
             after = live.events
         moved = [e for e in after if e.api_id == event.api_id and e.start == proposal.new_start]
         return {"ok": True, "title": proposal.title, "read_back": bool(moved)}
+
+    def confirm_anticipate(proposal_id, proposal):
+        """D2-130, her yes to "vuoi anticipare Y?" (option A): Y's next block comes to today,
+        so the later day loses it; a shorter slot moves only that much."""
+        event = None
+        if proposal.move_key is not None:
+            event = find_event_anywhere(proposal.move_key)
+            if event is None or (event.start, event.end) != (proposal.old_start, proposal.old_end):
+                del proposals[proposal_id]
+                raise HTTPException(status_code=409, detail="il blocco è cambiato dopo la proposta: richiedilo di nuovo")
+        task = live.find_task(proposal.task_id)
+        try:
+            if event is not None and proposal.shorten_to is None:
+                move_event(event, proposal.start, proposal.end)
+            else:
+                create_block(proposal.title, proposal.start, proposal.end,
+                             block_description(task) if task is not None else "")
+                del proposals[proposal_id]  # the block of today exists: a second yes must not make another
+                if event is not None:
+                    move_event(event, event.start, proposal.shorten_to)
+        except (RuntimeError, ValueError) as failure:
+            live.refresh("calendar")
+            raise HTTPException(status_code=502, detail=str(failure))
+        proposals.pop(proposal_id, None)  # confirming twice changes nothing more
+        live.refresh("calendar")
+        today = [e for e in live.events if e.start == proposal.start and e.title == proposal.title]
+        return {"ok": True, "title": proposal.title, "read_back": bool(today), "message": describe_anticipate(proposal)}
 
     @api.post("/reject")
     def post_reject(body: ProposalBody):
@@ -1272,6 +1359,10 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
     def show_answer(answer):
         """Send a chat answer to Telegram: the text, then one card per proposal with buttons.
         A plan is one message with Conferma tutto / Cambia qualcosa under it (D2-071)."""
+        if (answer.get("proposal") or {}).get("kind") in ("free_block", "anticipate"):
+            proposal_id = answer["proposal"]["id"]  # D2-130: one short question, Sì / No
+            tell(answer["reply"], [("Sì", f"c:{proposal_id}"), ("No", f"r:{proposal_id}")])
+            return
         if (answer.get("proposal") or {}).get("kind") == "delete":
             proposal_id = answer["proposal"]["id"]
             tell(answer["reply"], [("Cancella", f"c:{proposal_id}"), ("Annulla", f"r:{proposal_id}")])
@@ -1369,6 +1460,8 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
             return {"ok": True}
         if update["kind"] == "button":
             action, _, proposal_id = update["data"].partition(":")
+            asked = isinstance(proposals.get(proposal_id), (LaterBlockQuestion, AnticipateProposal))
+            done = {}
             try:
                 if action == "c":
                     done = post_confirm(ProposalBody(id=proposal_id))
@@ -1381,11 +1474,13 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
                     text = "Dimmi cosa cambiare, a voce o per scritto: ti rimando il piano."
                 else:
                     post_reject(ProposalBody(id=proposal_id))
-                    text = "Rifiutata: non ho scritto nulla."
+                    text = "Ok, resta com'è." if asked else "Rifiutata: non ho scritto nulla."
             except HTTPException as failure:
                 text = f"Non fatto: {failure.detail}"
             telegram["answer"](update["callback_id"], text)
             tell(text)
+            if done.get("followup"):
+                show_answer(done["followup"])  # D2-130: after "hai finito anche quello?" → "vuoi anticipare Y?"
             return {"ok": True}
         if update["kind"] == "voice":
             if voice_client is None:

@@ -1248,23 +1248,16 @@ PLAN_OVER_THE_OLD_BLOCK = json.dumps({"reasoning": "Chief, G00 è chiusa: gioved
                                                   "end": "2026-11-12T12:00"}]})
 
 
-def test_after_ho_finito_dani_reviews_the_week_and_proposes_it_with_the_old_blocks_removed(tmp_path):
+def test_after_ho_finito_dani_no_longer_proposes_the_week(tmp_path):
+    # D2-130 (her 7 Dec) replaces the D2-080 replan after "ho finito": one question, no plan,
+    # the model is asked nothing more. The old G00 block is left to Sunday's plan.
     http, _, chat, created, deleted = _review_rig(tmp_path, [
         ("", [("mark_done", '{"tasks": ["t1"]}')]),
         ("", [("propose_plan", PLAN_OVER_THE_OLD_BLOCK)])])
     body = http.post("/api/chat", json={"message": "ho chiuso G00", "history": []}).json()
-    asked = chat.requests[1]["messages"][-1]["content"]
-    assert asked.startswith("Ho appena segnato come fatti: Betsy · G00 Foundations.")
-    assert "Blocchi vecchi (il loro task non è più aperto): Betsy · G00 · ripasso (gio 12/11)." in asked
-    assert "Betsy · G02 MCP + RAG (scade 15/11)" in asked
-    followup = body["followup"]
-    assert followup["reply"].startswith("Chief, G00 è chiusa: giovedì passa a G02, scade il 15.\n\n"
-                                        "Tolgo 1 blocco vecchio (12/11): G00.")
-    assert followup["plan"]["blocks"][0]["warnings"] == []  # the old block's time is free for the plan
-    assert created == [] and deleted == []  # nothing before her yes
-    done = http.post("/api/confirm", json={"id": followup["plan"]["id"]}).json()
-    assert created == ["Betsy · G02"] and deleted == ["Betsy · G00 · ripasso"]
-    assert done["message"].endswith("; tolti 1 blocchi vecchi.")
+    assert len(chat.requests) == 1 and "plan" not in body["followup"]
+    assert body["followup"]["reply"].endswith("vuoi anticipare «Betsy · G02 MCP + RAG»?")
+    assert created == [] and deleted == []
 
 
 def test_when_nothing_changed_there_is_no_second_plan(tmp_path):
@@ -1287,13 +1280,13 @@ def test_when_nothing_changed_there_is_no_second_plan(tmp_path):
     assert "followup" not in body and len(chat.requests) == 1
 
 
-def test_on_telegram_the_new_week_follows_the_annulla_message(tmp_path):
+def test_on_telegram_the_annulla_message_is_followed_by_one_short_question(tmp_path):
     tg = FakeTelegram()
     http, _, _, _, _ = _review_rig(tmp_path, [("", [("mark_done", '{"tasks": ["t1"]}')]),
                                               ("", [("propose_plan", PLAN_OVER_THE_OLD_BLOCK)])], telegram=tg)
     _post(http, {"message": {"chat": {"id": 42}, "text": "ho chiuso G00"}})
-    assert [buttons[0][0] for _, buttons in tg.sent[-2:]] == ["Annulla", "Conferma tutto"]
-    assert "Tolgo 1 blocco vecchio (12/11): G00." in tg.sent[-1][0]
+    assert [buttons[0][0] for _, buttons in tg.sent[-2:]] == ["Annulla", "Sì"]
+    assert "Tolgo" not in tg.sent[-1][0]
 
 
 def test_a_weekday_evening_check_in_brings_no_week_plan(tmp_path):

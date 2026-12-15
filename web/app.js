@@ -828,10 +828,7 @@ async function send(text) {
     if (answer.plan) addPlanProposal(answer.plan);  // a whole plan, one yes (D2-071)
     if (answer.undo) addUndo(answer.undo);  // tasks already marked Done, one tap to put them back (D2-079)
     if (answer.ask_time) askTime(answer.ask_time);  // D2-121: how long they really took
-    if (answer.followup) {  // D2-080: the week again, now that something is done
-      addMessage("assistant", answer.followup.reply);
-      if (answer.followup.plan) addPlanProposal(answer.followup.plan);
-    }
+    if (answer.followup) addFollowup(answer.followup);  // D2-130: one short question after "ho finito"
   } catch (failure) {
     waiting.remove();
     addMessage("note", `Dani non ha risposto: ${failure.message}`);
@@ -883,6 +880,34 @@ function addProposal(proposal) {
 }
 
 // A new Notion task proposed by Dani: nothing is written until Conferma is pressed.
+// D2-130: "hai finito anche quello?" / "vuoi anticipare Y?" — the question is Dani's
+// message, here only Sì / No. A yes to the first can bring the second.
+function addFollowup(followup) {
+  addMessage("assistant", followup.reply);
+  if (followup.plan) addPlanProposal(followup.plan);
+  if (!followup.proposal) return;
+  const buttons = h("div", { class: "row" });
+  const close = (text) => { buttons.replaceChildren(h("span", { class: "meta" }, text)); };
+  buttons.append(
+    h("button", { class: "btn small", onclick: async () => {
+      close("Scrivo sul calendario…");
+      try {
+        const done = await api("/api/confirm", { method: "POST", json: { id: followup.proposal.id } });
+        close(done.message);
+        history.push({ role: "user", content: "Sì." }, { role: "assistant", content: done.message });
+        poll();
+        if (done.followup) addFollowup(done.followup);
+      } catch (failure) { close(`Non fatto: ${failure.message}`); }
+    } }, "Sì"),
+    h("button", { class: "btn ghost small", onclick: async () => {
+      await api("/api/reject", { method: "POST", json: { id: followup.proposal.id } }).catch(() => {});
+      close("Ok, resta com'è.");
+      history.push({ role: "user", content: "No." });
+    } }, "No"));
+  $("#messages").append(h("div", { class: "msg proposal" }, buttons));
+  $("#messages").scrollTop = $("#messages").scrollHeight;
+}
+
 function addTaskProposal(proposal) {
   const details = [];
   if (proposal.area) details.push(`area ${proposal.area}`);
