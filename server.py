@@ -71,7 +71,7 @@ from mood import LOW_ENERGY, RECORD_MOOD_SCHEMA, mood_prompt
 from forecast import forecast
 import competences
 from wake import snooze_messages, stopped_message
-from memory_store import reaction_summary
+from memory_store import reaction_summary, read_json
 from fitbit_client import authorize_url
 import hashlib
 from telegram_client import read_update
@@ -82,6 +82,7 @@ from forecast import describe as describe_forecast
 from actual_time import parse_minutes, say_minutes
 from cycle import CycleSettings, estimate_phase
 from health import health_sections
+from goals import month_goal
 from sleep import Sleep
 from supplements import Supplements
 from books import NewBookBody, PagesBody
@@ -102,6 +103,7 @@ CALENDAR_FRESH = timedelta(minutes=3)  # the plan the page shows is made on a re
 SUNDAY_PLAN_HOUR = 18  # D2-128: Sunday evening, next week's plan on Telegram
 ASKED_TIME_KEY = "asked_time:"  # D2-129: + task id → {"title", "minutes"} in the memory store
 SUNDAY_PLAN_KEY = "sunday_plan_sent"  # the last Sunday it went out, in the memory store
+SETTINGS_KEY = "settings"  # her 15 Dec: the settings (cycle first) kept in the memory store, Render wipes the disk
 BRIEFING_KEY = "briefing_sent"  # D2-089: the last day the briefing went out, in the memory store
 
 REFRESH_SECONDS = 60
@@ -262,6 +264,26 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
         except (RuntimeError, ValueError) as failure:
             print(f"memory {method} failed: {failure}")
             return None
+
+    def save_settings(updated):
+        """Write the settings file and a copy in the memory store: Render's free disk is wiped
+        at every restart, and the cycle she set was lost (her 15 Dec)."""
+        write_settings(updated, settings_path)
+        remember("put", SETTINGS_KEY, updated.model_dump_json())
+        return updated
+
+    def restore_settings():
+        """After a restart the file is gone: bring the copy back from the memory store."""
+        if memory is None or os.path.exists(settings_path):
+            return
+        try:
+            saved = read_json(memory, SETTINGS_KEY)
+            if saved:
+                write_settings(UserSettings.model_validate(saved), settings_path)
+        except Exception as failure:  # never stops Dani from starting
+            print(f"settings not restored from memory: {failure!r}")
+
+    restore_settings()
 
     def ask_time_for(task_id, title):
         """D2-121/D2-129: remember that Dani asked "quanto ci hai messo?" for this task,
@@ -460,7 +482,7 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
                 raise HTTPException(status_code=502, detail=str(failure))
             live.refresh("calendar")
             return {"ok": True, "calendar": "deleted", "title": event.title}
-        write_settings(hide_event(current, event, live.clock()), settings_path)
+        save_settings(hide_event(current, event, live.clock()))
         return {"ok": True, "calendar": "hidden, delete pending", "title": event.title}
 
     def save_actual_time(task_id, text):
@@ -495,7 +517,7 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
 
     @api.post("/unhide")
     def post_unhide(body: KeyBody):
-        write_settings(unhide_event(settings(), body.key), settings_path)
+        save_settings(unhide_event(settings(), body.key))
         return {"ok": True}
 
     @api.get("/settings")
@@ -511,7 +533,7 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
             tickable_calendars=[name.strip() for name in body.tickable_calendars if name.strip()],
             hidden_events=current.hidden_events,
         )
-        write_settings(updated, settings_path)
+        save_settings(updated)
         # Her context must act now, not at the next background refresh: re-ask
         # the priority with the new context (update_priority already skips the
         # LLM call when nothing changed). The plan follows by itself, because
@@ -530,7 +552,7 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
         current = settings()
         lengths = current.cycle.model_dump(exclude={"start", "confirmed"}) if current.cycle else {}
         cycle = CycleSettings(start=live.clock().date(), confirmed=True, **lengths)
-        write_settings(current.model_copy(update={"cycle": cycle}), settings_path)
+        save_settings(current.model_copy(update={"cycle": cycle}))
         return cycle.model_dump(mode="json")
 
     @api.post("/chat")
@@ -885,6 +907,11 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
         data = current_forecast()
         return {"rows": data["rows"], "lines": describe_forecast(data["rows"]), "error": data["error"]}
 
+    @api.get("/goal")
+    def get_goal():
+        """Her 15 Dec: the goal of the month from her 2027 plan, at the top of Oggi."""
+        return {"goal": month_goal(live.clock().date())}
+
     @api.get("/health")
     def get_health():
         """D2-142: the sections of the "Salute" page, in her order."""
@@ -1040,13 +1067,13 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
     @api.post("/block/reject")
     def post_block_reject(body: TaskBody):
         """Her Reject on a planner block: hidden, and not proposed again."""
-        write_settings(reject_block(settings(), body.task_id), settings_path)
+        save_settings(reject_block(settings(), body.task_id))
         return {"ok": True}
 
     @api.post("/block/restore")
     def post_block_restore(body: TaskBody):
         """Undo a Reject: the planner may propose a block for the task again."""
-        write_settings(restore_block(settings(), body.task_id), settings_path)
+        save_settings(restore_block(settings(), body.task_id))
         return {"ok": True}
 
     @api.get("/events")
@@ -1114,7 +1141,7 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
                 removed += 1
             current = settings()
             postponed = {**current.postponed, **{task.id: proposal.from_day for task in proposal.tasks}}
-            write_settings(current.model_copy(update={"postponed": postponed}), settings_path)
+            save_settings(current.model_copy(update={"postponed": postponed}))
             del proposals[body.id]  # confirming twice changes nothing more
             live.refresh("calendar")
             return {"ok": True, "title": proposal.title, "read_back": True,

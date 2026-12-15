@@ -1693,3 +1693,30 @@ def test_the_page_never_gets_a_plan_made_on_an_old_calendar_read(tmp_path):
     clock["now"] = NOW + timedelta(minutes=4)
     http.get("/api/state")
     assert len(reads) == 2
+
+
+def test_the_cycle_survives_a_restart_that_wipes_the_settings_file(tmp_path):
+    # Her 15 Dec: Render's free disk is wiped at every restart and the cycle was lost.
+    import os
+
+    rig, memory = Rig(tmp_path), FakeMemory()
+    http = TestClient(create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None, memory=memory))
+    cycle = {"start": "2026-12-01", "cycle_length": 29, "period_length": 5, "confirmed": True}
+    assert http.put("/api/settings", json={"context": "", "cycle": cycle, "tickable_calendars": []}).status_code == 200
+    os.remove(rig.path)  # the restart
+    restarted = TestClient(create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None, memory=memory))
+    assert restarted.get("/api/settings").json()["cycle"] == cycle
+
+
+def test_a_broken_copy_in_the_memory_store_never_stops_dani(tmp_path):
+    rig, memory = Rig(tmp_path), FakeMemory()
+    memory.kv["settings"] = "not json"
+    http = TestClient(create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None, memory=memory))
+    assert http.get("/api/settings").json()["cycle"] is None
+
+
+def test_the_goal_of_the_month_is_served(tmp_path):
+    rig = Rig(tmp_path)
+    http = TestClient(create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None))
+    goal = http.get("/api/goal").json()["goal"]
+    assert goal["goal"] and goal["month"].endswith("2027")

@@ -9,7 +9,6 @@ const MONTHS = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "l
 
 let state = null;            // the last answer of /api/state
 const SAVED_STATE = "dani-state";  // the last answer, kept on her device so the next open draws at once
-let showAllTasks = false;
 const pending = new Map();   // id -> timer: ticked, still inside the undo seconds
 const sent = new Set();      // ids already written, hidden until the server drops them
 
@@ -253,8 +252,9 @@ const cards = { mail: null, books: null, supplements: null, sleep: null, archive
 const failed = (reason) => ({ failed: reason.message || String(reason) });
 
 async function loadCards() {
-  const [mail, books, supplements, sleep] = await Promise.allSettled(
-    [api("/api/mail/summary"), api("/api/books"), api("/api/supplements"), api("/api/sleep")]);
+  const [mail, books, supplements, sleep, goal] = await Promise.allSettled(
+    [api("/api/mail/summary"), api("/api/books"), api("/api/supplements"), api("/api/sleep"), api("/api/goal")]);
+  cards.goal = goal.status === "fulfilled" ? goal.value.goal : null;
   cards.mail = mail.status === "fulfilled" ? mail.value : failed(mail.reason);
   cards.books = books.status === "fulfilled" ? books.value : failed(books.reason);
   cards.supplements = supplements.status === "fulfilled" ? supplements.value : failed(supplements.reason);
@@ -263,10 +263,21 @@ async function loadCards() {
 }
 
 function renderCards() {
+  renderGoal();
   renderMail();
   renderBooks();
   renderSupplements();
   renderSleep();
+}
+
+function renderGoal() {
+  // Her 15 Dec: one goal a month from "Piano 2027"; the three of the year stay small under it.
+  const goal = cards.goal;
+  $("#goal-card").hidden = !goal;
+  if (!goal) return;
+  $("#goal-month").textContent = goal.upcoming ? `da ${goal.month}` : goal.month;
+  $("#home-goal").replaceChildren(h("div", { class: "phase" }, goal.goal),
+    ...goal.year_goals.map((line) => h("p", { class: "sub" }, line)));
 }
 
 const note = (text, dot = "off") => h("p", { class: "muted" }, h("span", { class: "dot " + dot }), text);
@@ -349,9 +360,15 @@ function icon(name) {
   return svg;
 }
 
+// Her 15 Dec: the Salute page shows the same cards as Oggi, so each card is drawn in every box marked with it.
+const cardBoxes = (name) => document.querySelectorAll(`[data-card="${name}"]`);
+
 function renderSupplements() {
+  for (const box of cardBoxes("supplements")) drawSupplements(box);
+}
+
+function drawSupplements(box) {
   const data = cards.supplements;
-  const box = $("#home-supplements");
   if (!data) { box.replaceChildren(h("p", { class: "muted" }, "…")); return; }
   if (data.failed) { box.replaceChildren(note(data.failed, "bad")); return; }
   const taken = data.supplements.filter((s) => s.taken).length;
@@ -380,9 +397,12 @@ async function addSupplement() {
 }
 
 function renderSleep() {
+  for (const box of cardBoxes("sleep")) drawSleep(box);
+}
+
+function drawSleep(box) {
   // D2-134: last night's hours with a slider; saved when she lets go, a second save the same day replaces the first.
   const data = cards.sleep;
-  const box = $("#home-sleep");
   if (!data) { box.replaceChildren(h("p", { class: "muted" }, "…")); return; }
   if (data.failed) { box.replaceChildren(note(data.failed, "bad")); return; }
   const start = data.hours ?? 7;
@@ -403,6 +423,8 @@ async function saveSleep(hours) {
   } catch (failure) { toast(`Sonno non salvato: ${failure.message}`, { bad: true }); }
   loadCards();
 }
+
+const TOP_PRIORITIES = 3;
 
 function renderHome() {
   $("#home-date").textContent = dateIt(state.today);
@@ -437,7 +459,8 @@ function renderHome() {
     reorder.disabled = false;
   };
   const tasks = state.tasks.filter((t) => !gone(t.id));
-  const shown = showAllTasks ? tasks : tasks.slice(0, 8);
+  // Her 15 Dec: a long ordered list is not a priority list. Oggi shows only the first 3; the rest stay in Notion.
+  const shown = tasks.slice(0, TOP_PRIORITIES);
   const taskNodes = shown.map((task) => h("div", { class: "item" },
     tickButton("task", task.id, task.title),
     h("div", { class: "body" },
@@ -446,26 +469,25 @@ function renderHome() {
         task.area && h("span", { class: "chip " + areaClass(task.area) }, task.area), " ",
         [task.deadline && `scade ${dateIt(task.deadline)}`, task.priority, task.next_action && "next action"].filter(Boolean).join(" · ")),
       task.reason && h("div", { class: "meta" }, task.reason))));
-  if (tasks.length > 8) taskNodes.push(h("button", { class: "btn ghost small more", onclick: () => { showAllTasks = !showAllTasks; render(); } },
-    showAllTasks ? "Mostra meno" : `Mostra tutti (${tasks.length})`));
+  if (tasks.length > TOP_PRIORITIES) taskNodes.push(h("p", { class: "muted" }, `+ altri ${tasks.length - TOP_PRIORITIES} task aperti in Notion`));
   $("#home-tasks").replaceChildren(...(taskNodes.length ? taskNodes : [h("div", { class: "empty" }, "Nessun task aperto.")]));
 
-  const cycle = state.cycle;
-  if (!cycle) {
-    $("#home-cycle").replaceChildren(h("p", { class: "muted" }, "Imposta la data del ciclo in Impostazioni per vedere la fase."));
-  } else {
-    const detail = cycle.day ? `giorno ${cycle.day}` : (cycle.late_days ? `${cycle.late_days} giorni di ritardo` : "atteso oggi");
-    // D2-141: the phase with its dates; a late period has no end date until she says it started.
-    const dates = cycle.phase_end ? `dal ${dateIt(cycle.phase_start)} al ${dateIt(cycle.phase_end)}`
-      : `dal ${dateIt(cycle.phase_start)}, finché non inizia`;
-    $("#home-cycle").replaceChildren(
-      h("div", { class: "phase" }, cycle.phase, h("small", {}, detail + (cycle.estimated ? " · stima" : ""))),
-      h("p", { class: "phase-dates" }, dates),
-      h("p", { class: "muted", style: "margin-top:10px" }, cycle.hint),
-      h("p", { class: "muted" }, `Prossimo inizio previsto: ${dateIt(cycle.next_start)}.`),
-      // replaceChildren (not h) would print a false as text, so the button is added only when due.
-      ...(cycle.phase === "in arrivo" ? [h("button", { class: "btn ghost small", onclick: cycleStarted }, "È iniziato oggi")] : []));
-  }
+  for (const box of cardBoxes("cycle")) box.replaceChildren(...cycleNodes(state.cycle));
+}
+
+function cycleNodes(cycle) {
+  if (!cycle) return [h("p", { class: "muted" }, "Imposta la data del ciclo in Impostazioni per vedere la fase.")];
+  const detail = cycle.day ? `giorno ${cycle.day}` : (cycle.late_days ? `${cycle.late_days} giorni di ritardo` : "atteso oggi");
+  // D2-141: the phase with its dates; a late period has no end date until she says it started.
+  const dates = cycle.phase_end ? `dal ${dateIt(cycle.phase_start)} al ${dateIt(cycle.phase_end)}`
+    : `dal ${dateIt(cycle.phase_start)}, finché non inizia`;
+  return [
+    h("div", { class: "phase" }, cycle.phase, h("small", {}, detail + (cycle.estimated ? " · stima" : ""))),
+    h("p", { class: "phase-dates" }, dates),
+    ...(cycle.hint ? [h("p", { class: "muted", style: "margin-top:10px" }, cycle.hint)] : []),
+    h("p", { class: "muted" }, `Prossimo inizio previsto: ${dateIt(cycle.next_start)}.`),
+    // replaceChildren (not h) would print a false as text, so the button is added only when due.
+    ...(cycle.phase === "in arrivo" ? [h("button", { class: "btn ghost small", onclick: cycleStarted }, "È iniziato oggi")] : [])];
 }
 
 // --- Settings ------------------------------------------------------------------
@@ -625,25 +647,22 @@ function route() {
 
 // --- the Salute page (D2-142) -----------------------------------------------------
 
+// Her 15 Dec: the Oggi cards are copied here, live (the same data and buttons), not a placeholder.
+const LIVE_CARDS = { ciclo: "cycle", sonno: "sleep", integratori: "supplements" };
+
 function healthBody(section) {
+  if (LIVE_CARDS[section.key]) return [h("div", { "data-card": LIVE_CARDS[section.key] })];
   if (!section.data) return [h("p", { class: "placeholder" }, section.placeholder)];  // never an invented number
-  if (section.key === "ciclo") {
-    const cycle = section.data;
-    const detail = cycle.day ? `giorno ${cycle.day}` : (cycle.late_days ? `${cycle.late_days} giorni di ritardo` : "atteso oggi");
-    return [
-      h("div", { class: "phase" }, cycle.phase, h("small", {}, detail + (cycle.estimated ? " · stima" : ""))),
-      h("p", { class: "phase-dates" }, cycle.phase_end ? `dal ${dateIt(cycle.phase_start)} al ${dateIt(cycle.phase_end)}`
-        : `dal ${dateIt(cycle.phase_start)}, finché non inizia`),
-      h("p", { class: "muted" }, `Prossimo inizio previsto: ${dateIt(cycle.next_start)}.`),
-    ];
-  }
   return [];
 }
 
 async function loadHealth(part) {
   const { sections } = await api("/api/health");
   $("#health-sections").replaceChildren(...sections.map((section) =>
-    h("article", { class: "glass span6", id: "salute-" + section.key }, h("h2", {}, section.title), ...healthBody(section))));
+    h("article", { class: "glass deep span6" + (["sonno", "integratori"].includes(section.key) ? " tile" : ""), id: "salute-" + section.key }, h("h2", {}, section.title), ...healthBody(section))));
+  if (state) renderHome();  // fills the cycle box
+  renderSupplements();
+  renderSleep();
   const target = part && document.getElementById("salute-" + part);
   if (target) target.scrollIntoView({ block: "start" });
 }
