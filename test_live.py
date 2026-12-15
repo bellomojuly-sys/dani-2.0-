@@ -6,6 +6,7 @@ from datetime import date, datetime, timedelta
 import pytest
 
 from cycle import CycleSettings
+from motivation import sentence_for
 from ical_client import read_calendars
 from live import Live
 from models import AMSTERDAM
@@ -180,6 +181,22 @@ def test_cycle_is_in_the_state_only_when_set():
     assert live.state(UserSettings())["cycle"] is None
     cycle = live.state(UserSettings(cycle=CycleSettings(start=date(2026, 11, 8))))["cycle"]
     assert cycle["phase"] == "in arrivo" and cycle["late_days"] == 2 and cycle["next_start"] == "2026-11-08"
+
+
+def test_the_state_has_the_phase_dates_as_text_for_the_oggi_page():
+    # D2-133: a confirmed start on 8 Nov → 10 Nov is day 3, the period runs 8–12 Nov.
+    settings = UserSettings(cycle=CycleSettings(start=date(2026, 11, 8), confirmed=True))
+    cycle = _live().state(settings)["cycle"]
+    assert (cycle["phase"], cycle["phase_start"], cycle["phase_end"]) == ("mestruale", "2026-11-08", "2026-11-12")
+    late = _live().state(UserSettings(cycle=CycleSettings(start=date(2026, 11, 8))))["cycle"]
+    assert (late["phase_start"], late["phase_end"]) == ("2026-11-05", None)  # no end date is invented
+
+
+def test_the_state_has_the_sentence_of_the_day_of_the_morning_message():
+    # D2-133: the same sentence as the morning message (D2-132), chosen by today's date.
+    assert _live().state(UserSettings())["sentence"] == sentence_for(NOW.date())
+    tomorrow = _live(now=NOW + timedelta(days=1)).state(UserSettings())["sentence"]
+    assert tomorrow == sentence_for(NOW.date() + timedelta(days=1)) != sentence_for(NOW.date())
 
 
 def test_a_rejected_block_is_not_planned_but_the_task_stays_listed():

@@ -270,6 +270,9 @@ function renderMail() {
 
 function renderHome() {
   $("#home-date").textContent = dateIt(state.today);
+  $("#home-sentence").textContent = state.sentence || "";
+  // D2-133: no health source is connected yet, so the tile says so and shows no number.
+  $("#home-sleep").replaceChildren(h("p", { class: "placeholder" }, "Google Health non collegato: qui arriverà il sonno di stanotte."));
   renderMail();
 
   const today = state.today;
@@ -320,11 +323,16 @@ function renderHome() {
     $("#home-cycle").replaceChildren(h("p", { class: "muted" }, "Imposta la data del ciclo in Impostazioni per vedere la fase."));
   } else {
     const detail = cycle.day ? `giorno ${cycle.day}` : (cycle.late_days ? `${cycle.late_days} giorni di ritardo` : "atteso oggi");
+    // D2-133: the phase with its dates; a late period has no end date until she says it started.
+    const dates = cycle.phase_end ? `dal ${dateIt(cycle.phase_start)} al ${dateIt(cycle.phase_end)}`
+      : `dal ${dateIt(cycle.phase_start)}, finché non inizia`;
     $("#home-cycle").replaceChildren(
       h("div", { class: "phase" }, cycle.phase, h("small", {}, detail + (cycle.estimated ? " · stima" : ""))),
+      h("p", { class: "phase-dates" }, dates),
       h("p", { class: "muted", style: "margin-top:10px" }, cycle.hint),
-      h("p", { class: "muted" }, `Prossimo inizio previsto: ${dateIt(cycle.next_start)}. Google Health non collegato.`),
-      cycle.phase === "in arrivo" && h("button", { class: "btn ghost small", onclick: cycleStarted }, "È iniziato oggi"));
+      h("p", { class: "muted" }, `Prossimo inizio previsto: ${dateIt(cycle.next_start)}.`),
+      // replaceChildren (not h) would print a false as text, so the button is added only when due.
+      ...(cycle.phase === "in arrivo" ? [h("button", { class: "btn ghost small", onclick: cycleStarted }, "È iniziato oggi")] : []));
   }
 }
 

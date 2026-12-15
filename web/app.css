@@ -63,6 +63,10 @@ h2 small{letter-spacing:0;text-transform:none;font-weight:600;color:var(--ink-3)
 .dot.off{background:#9A8F95}.dot.bad{background:#C0392B}
 
 .phase{font-family:var(--font-serif);font-size:38px;font-style:italic;color:var(--berry);line-height:1.1}
+.sentence{font-family:var(--font-serif);font-style:italic;font-size:28px;line-height:1.25;margin:0;color:var(--ink)}
+.section-title{margin:10px 0 -6px;font-size:13px}
+.tile .placeholder{color:var(--ink-3);font-size:14px}
+.phase-dates{font-weight:700;color:var(--ink-2);margin-top:6px}
 .phase small{font-family:var(--font-sans);font-style:normal;font-size:13px;font-weight:700;color:var(--ink-2);margin-left:10px}
 
 /* forms */
@@ -125,6 +129,7 @@ border-radius:28px;background:rgba(255,255,255,0.86);border:1px solid #fff;box-s
   .fresh br{display:none}
   main{margin-left:0;padding:calc(24px + env(safe-area-inset-top)) 16px 190px}
   .greeting{font-size:42px}
+  .sentence{font-size:22px}
   .grid{grid-template-columns:1fr;gap:14px}
   .span4,.span5,.span6,.span7,.span12{grid-column:auto}
   .two{grid-template-columns:1fr}

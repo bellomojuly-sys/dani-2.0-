@@ -180,7 +180,7 @@ Full roadmap with every microphase: [`docs/ROADMAP.md`](docs/ROADMAP.md). Study 
 | D2-130 | "Ho finito X": the time question, then "hai finito anche quello?" for a block of X later today, or "vuoi anticipare Y?" with 30 min free; her yes moves Y's next block to today. No week plan | ✅ 15 Dec `88b6add` — closed on her decision, Telegram check inside D2-131 |
 | D2-131 | Walk-through on her phone of the 🟡 rows she uses every day | Open, done gradually |
 | D2-132 | A motivational sentence as the last line of the morning message on Telegram: 100 fixed sentences, one per day by date | 🟡 15 Dec — her review of the sentences and a real morning pending |
-| D2-133 | The "Oggi" page as tiles, with a Salute section | ▶ active 15 Dec |
+| D2-133 | The "Oggi" page: sentence of the day, cycle phase with its dates, today by time, then the tiles with a Salute section | 🟡 15 Dec — built, her walk-through and real data pending |
 | D2-134 | Workouts in the year: N / 208, expected by today, behind or ahead, skipped by 31 Dec | ⬜ |
 | D2-135 | Steps tile: by hand, then from Fitbit | ⬜ |
 | D2-136 | Classes tile (dance, step, zumba), apart from the 208 | ⬜ |

@@ -19,6 +19,7 @@ import threading
 from datetime import datetime, time, timedelta
 
 from cycle import estimate_phase, low_energy_day
+from motivation import sentence_for
 from dashboard import order_tasks, week_from
 from models import Event, Step
 from actual_time import ratios as estimate_ratios
@@ -315,7 +316,8 @@ class Live:
         cycle = None
         if settings.cycle is not None:
             cycle = estimate_phase(today, settings.cycle)
-            cycle["next_start"] = cycle["next_start"].isoformat()
+            for field in ("next_start", "phase_start", "phase_end"):
+                cycle[field] = cycle[field] and cycle[field].isoformat()
 
         return {
             "now": now.isoformat(timespec="seconds"),
@@ -338,5 +340,8 @@ class Live:
             ],
             "priority": {"ok": outcome["ok"], "reason": outcome["reason"]},
             "cycle": cycle,
+            # D2-133: the sentence of the day on top of the "Oggi" page, the
+            # same one the morning message ends with (D2-132).
+            "sentence": sentence_for(today),
             "calendars": sorted({event.calendar for event in all_events}),
         }
