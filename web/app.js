@@ -471,7 +471,9 @@ async function morningCall() {
 
 function route() {
   if (location.hash === "#buongiorno") { morningCall(); }
-  const page = ["home", "calendario", "meal", "competenze", "consumi", "impostazioni"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "home";
+  // "#salute/ciclo" opens the Salute page at its cycle section (D2-142).
+  const [asked, part] = location.hash.slice(1).split("/");
+  const page = ["home", "salute", "calendario", "meal", "competenze", "consumi", "impostazioni"].includes(asked) ? asked : "home";
   for (const section of document.querySelectorAll(".page")) section.hidden = section.id !== "page-" + page;
   for (const link of document.querySelectorAll(".nav a")) {
     link.classList.toggle("on", link.dataset.page === page);
@@ -483,6 +485,32 @@ function route() {
   if (page === "competenze") loadCompetences().catch((failure) => toast(failure.message, { bad: true }));
   if (page === "consumi") loadUsage().catch((failure) => toast(failure.message, { bad: true }));
   window.scrollTo(0, 0);
+  if (page === "salute") loadHealth(part).catch((failure) => toast(failure.message, { bad: true }));
+}
+
+// --- the Salute page (D2-142) -----------------------------------------------------
+
+function healthBody(section) {
+  if (!section.data) return [h("p", { class: "placeholder" }, section.placeholder)];  // never an invented number
+  if (section.key === "ciclo") {
+    const cycle = section.data;
+    const detail = cycle.day ? `giorno ${cycle.day}` : (cycle.late_days ? `${cycle.late_days} giorni di ritardo` : "atteso oggi");
+    return [
+      h("div", { class: "phase" }, cycle.phase, h("small", {}, detail + (cycle.estimated ? " · stima" : ""))),
+      h("p", { class: "phase-dates" }, cycle.phase_end ? `dal ${dateIt(cycle.phase_start)} al ${dateIt(cycle.phase_end)}`
+        : `dal ${dateIt(cycle.phase_start)}, finché non inizia`),
+      h("p", { class: "muted" }, `Prossimo inizio previsto: ${dateIt(cycle.next_start)}.`),
+    ];
+  }
+  return [];
+}
+
+async function loadHealth(part) {
+  const { sections } = await api("/api/health");
+  $("#health-sections").replaceChildren(...sections.map((section) =>
+    h("article", { class: "glass span6", id: "salute-" + section.key }, h("h2", {}, section.title), ...healthBody(section))));
+  const target = part && document.getElementById("salute-" + part);
+  if (target) target.scrollIntoView({ block: "start" });
 }
 
 // --- token monitoring (D2-057) -------------------------------------------------
@@ -983,6 +1011,8 @@ window.addEventListener("hashchange", route);
 $("#save").addEventListener("click", saveSettings);
 $("#refresh-all").addEventListener("click", () => refresh("all"));
 $("#cycle-started").addEventListener("click", cycleStarted);
+// D2-142: the Oggi cycle card opens its section of the Salute page (not when she taps the button inside it).
+$("#cycle-card").addEventListener("click", (event) => { if (!event.target.closest("button")) location.hash = "#salute/ciclo"; });
 setupChat();
 // Draw the last saved state at once, so the app is never blank while the server
 // wakes up (Render free can take a minute after a deploy); poll() then replaces it.

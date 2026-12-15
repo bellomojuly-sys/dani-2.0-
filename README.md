@@ -183,7 +183,7 @@ Full roadmap with every microphase: [`docs/ROADMAP.md`](docs/ROADMAP.md). Study 
 | D2-132 | A motivational sentence as the last line of the morning message on Telegram: 100 fixed sentences, one per day by date | 🟡 15 Dec — her review of the sentences and a real morning pending |
 | D2-133 | The "Oggi" page as tiles in the app | ⬜ |
 | D2-141 | The cycle phase with its start and end dates on the Oggi card | 🟡 15 Dec — built, her walk-through pending |
-| D2-142 | The "Salute" page, reached from every Oggi card | ▶ this session |
+| D2-142 | The "Salute" page, reached from every Oggi card | 🟡 15 Dec — built, her walk-through pending |
 | D2-143 | Workouts in the year: N / 208, expected, behind or ahead, skipped | ⬜ |
 | D2-144 | Classes (dance, step, zumba), apart from the 208 | ⬜ |
 | D2-145 | Steps, by hand until Fitbit | ⬜ |

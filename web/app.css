@@ -63,6 +63,8 @@ h2 small{letter-spacing:0;text-transform:none;font-weight:600;color:var(--ink-3)
 .dot.off{background:#9A8F95}.dot.bad{background:#C0392B}
 
 .phase{font-family:var(--font-serif);font-size:38px;font-style:italic;color:var(--berry);line-height:1.1}
+.placeholder{color:var(--ink-3);font-size:14px;margin:0}
+.opens{cursor:pointer}
 .phase-dates{font-weight:700;color:var(--ink-2);margin-top:6px}
 .phase small{font-family:var(--font-sans);font-style:normal;font-size:13px;font-weight:700;color:var(--ink-2);margin-left:10px}
 
