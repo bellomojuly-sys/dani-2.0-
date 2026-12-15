@@ -95,7 +95,15 @@ def page(**props):
         "Inizio": {"date": {"start": "2026-11-01"}},
         "Fine": {"date": None},
         "Stato": {"select": {"name": props["status"]} if "status" in props else None},
+        "Autore": {"rich_text": [{"plain_text": a} for a in props.get("author", [])]},
+        "Riassunto": {"rich_text": [{"plain_text": props["summary"]}] if "summary" in props else []},
     }}
+
+
+def test_author_and_summary_are_read_and_empty_when_missing():
+    book = book_from_page(page(author=["Frank ", "Herbert"], summary="Spice and sand."))
+    assert (book.author, book.summary) == ("Frank Herbert", "Spice and sand.")
+    assert (book_from_page(page()).author, book_from_page(page()).summary) == ("", "")
 
 
 def test_a_notion_row_becomes_a_book_with_empty_fields_filled_safely():
