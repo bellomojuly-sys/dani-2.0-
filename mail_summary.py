@@ -23,6 +23,7 @@ from datetime import timedelta
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from mail_client import for_the_model
+from memory_store import read_json, write_json
 
 MAX_MAIL = 30  # the newest ones; the rest are in Gmail
 MAX_GROUPS = 6
@@ -115,7 +116,7 @@ class MailSummary:
         if self.memory is None:
             return
         try:
-            value = self.memory.get(KV_KEY)
+            value = read_json(self.memory, KV_KEY)
         except Exception as failure:  # memory never stops the page
             print(f"mail summary not read from memory: {failure}")
             return
@@ -126,7 +127,7 @@ class MailSummary:
         if self.memory is None:
             return
         try:
-            self.memory.put(KV_KEY, self.saved)
+            write_json(self.memory, KV_KEY, self.saved)
         except Exception as failure:
             print(f"mail summary not saved in memory: {failure}")
 

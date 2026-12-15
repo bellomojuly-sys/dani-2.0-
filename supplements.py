@@ -23,6 +23,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
+from memory_store import read_json, write_json
+
 DEFAULT_ICON = "pill"
 KV_KEY = "supplements"
 MEASURE_PREFIX = "supplement:"
@@ -139,14 +141,14 @@ class Supplements:
     def items(self):
         if self.memory is None:
             return list(self.local)
-        rows = self.memory.get(KV_KEY) or []
+        rows = read_json(self.memory, KV_KEY) or []
         return [Supplement.model_validate(row) for row in rows]
 
     def _save(self, items):
         if self.memory is None:
             self.local = list(items)
         else:
-            self.memory.put(KV_KEY, [item.model_dump(mode="json") for item in items])
+            write_json(self.memory, KV_KEY, [item.model_dump(mode="json") for item in items])
 
     def find(self, name):
         wanted = " ".join(name.split()).casefold()

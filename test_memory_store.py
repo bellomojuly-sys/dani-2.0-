@@ -6,7 +6,7 @@ from urllib import error
 
 import pytest
 
-from memory_store import Memory, MemoryStoreError, reaction_summary, send
+from memory_store import Memory, MemoryStoreError, reaction_summary, send, read_json, write_json
 from models import AMSTERDAM
 
 
@@ -94,3 +94,19 @@ def test_send_turns_http_errors_into_a_clear_error():
 
     with pytest.raises(MemoryStoreError, match="could not be reached"):
         send("GET", "https://x", {}, opener=offline)
+
+
+def test_a_list_kept_in_kv_comes_back_as_a_list():
+    # Supabase's kv column is text: a list goes in as JSON text and comes back as that string.
+    http = FakeHTTP([None, [{"value": '[{"name": "Creatina"}]'}], []])
+    memory = Memory("https://x", "K", http)
+    write_json(memory, "supplements", [{"name": "Creatina"}])
+    assert http.calls[0][3] == [{"key": "supplements", "value": '[{"name": "Creatina"}]'}]
+    assert read_json(memory, "supplements") == [{"name": "Creatina"}]
+    assert read_json(memory, "missing") is None
+
+
+def test_text_that_is_not_json_in_kv_is_a_clear_error():
+    memory = Memory("https://x", "K", FakeHTTP([[{"value": "tok"}]]))
+    with pytest.raises(ValueError, match="does not hold JSON"):
+        read_json(memory, "fitbit_refresh_token")

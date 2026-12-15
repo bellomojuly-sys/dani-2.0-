@@ -125,13 +125,14 @@ class FakeMemory:
         return self.kv.get(key)
 
     def put(self, key, value):
-        self.kv[key] = value
+        # The kv column is text, like Supabase's: a list or dict sent as JSON comes back as a string.
+        self.kv[key] = value if isinstance(value, str) else json.dumps(value)
 
 
 def test_the_summary_is_kept_in_memory_across_a_restart():
     memory = FakeMemory()
     MailSummary(FakeClient(json.dumps(GOOD)), lambda: NOW, memory).current([AMAZON, GEL])
-    assert memory.kv[KV_KEY]["groups"] == GOOD["groups"]
+    assert json.loads(memory.kv[KV_KEY])["groups"] == GOOD["groups"]
     after_restart = FakeClient()
     assert MailSummary(after_restart, lambda: NOW, memory).current([AMAZON, GEL])["groups"] == GOOD["groups"]
     assert after_restart.seen == []

@@ -30,10 +30,11 @@ class FakeMemory:
         self.kv, self.rows = {}, {}
 
     def get(self, key):
-        return json.loads(json.dumps(self.kv.get(key)))  # a copy, as from the network
+        return self.kv.get(key)
 
     def put(self, key, value):
-        self.kv[key] = json.loads(json.dumps(value))
+        # The kv column is text, like Supabase's: a list or dict sent as JSON comes back as a string.
+        self.kv[key] = value if isinstance(value, str) else json.dumps(value)
 
     def put_measure(self, day, name, value, source):
         self.rows[(day.isoformat(), name, source)] = float(value)
@@ -80,7 +81,7 @@ def test_adding_saves_name_icon_date_and_time_in_kv():
     memory = FakeMemory()
     store = Supplements(memory, fake_client('{"icon": "dumbbell"}'))
     store.add("  Creatina ", TODAY, "08:30")
-    assert memory.kv["supplements"] == [{"name": "Creatina", "icon": "dumbbell", "added": "2026-12-15",
+    assert json.loads(memory.kv["supplements"]) == [{"name": "Creatina", "icon": "dumbbell", "added": "2026-12-15",
                                          "time": "08:30"}]
 
 
@@ -124,7 +125,7 @@ def test_removing_one_and_an_unknown_name():
 
 def test_an_unknown_icon_in_kv_reads_as_the_default():
     memory = FakeMemory()
-    memory.kv["supplements"] = [{"name": "Creatina", "icon": "🏋️", "added": "2026-12-15", "time": None}]
+    memory.kv["supplements"] = json.dumps([{"name": "Creatina", "icon": "🏋️", "added": "2026-12-15", "time": None}])
     assert Supplements(memory).items()[0].icon == DEFAULT_ICON
 
 

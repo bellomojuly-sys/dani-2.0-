@@ -321,3 +321,5 @@ padding:7px 13px;font:600 13px var(--font-sans);color:var(--ink-2);cursor:pointe
   .item .when{width:auto;white-space:nowrap}
 }
 .tile .summary{margin:0;font-size:13px;line-height:1.5;color:var(--ink-2);font-style:italic}
+/* D2-134: the sleep slider on the Sonno card */
+.slider{width:100%;margin:10px 0 4px;accent-color:var(--berry);height:28px;cursor:pointer}

@@ -249,15 +249,16 @@ const ASK_HINT = "Clicca per parlarne con Dani";
 // every few minutes, and again after each of her taps.
 
 const CARDS_MS = 5 * 60 * 1000;
-const cards = { mail: null, books: null, supplements: null, archive: false };
+const cards = { mail: null, books: null, supplements: null, sleep: null, archive: false };
 const failed = (reason) => ({ failed: reason.message || String(reason) });
 
 async function loadCards() {
-  const [mail, books, supplements] = await Promise.allSettled(
-    [api("/api/mail/summary"), api("/api/books"), api("/api/supplements")]);
+  const [mail, books, supplements, sleep] = await Promise.allSettled(
+    [api("/api/mail/summary"), api("/api/books"), api("/api/supplements"), api("/api/sleep")]);
   cards.mail = mail.status === "fulfilled" ? mail.value : failed(mail.reason);
   cards.books = books.status === "fulfilled" ? books.value : failed(books.reason);
   cards.supplements = supplements.status === "fulfilled" ? supplements.value : failed(supplements.reason);
+  cards.sleep = sleep.status === "fulfilled" ? sleep.value : failed(sleep.reason);
   renderCards();
 }
 
@@ -379,8 +380,28 @@ async function addSupplement() {
 }
 
 function renderSleep() {
-  // D2-134 (sleep with a slider) has no server part yet: an honest placeholder, never an invented number.
-  $("#home-sleep").replaceChildren(h("p", { class: "muted" }, "Le ore dormite arriveranno qui: un cursore per segnarle, poi Fitbit."));
+  // D2-134: last night's hours with a slider; saved when she lets go, a second save the same day replaces the first.
+  const data = cards.sleep;
+  const box = $("#home-sleep");
+  if (!data) { box.replaceChildren(h("p", { class: "muted" }, "…")); return; }
+  if (data.failed) { box.replaceChildren(note(data.failed, "bad")); return; }
+  const start = data.hours ?? 7;
+  const shown = h("div", { class: "big" }, hoursIt(start), h("small", {}, data.hours == null ? "h · sposta e lascia per salvare" : "h stanotte"));
+  const slider = h("input", { type: "range", min: "0", max: "12", step: "0.5", value: String(start), class: "slider",
+    "aria-label": "Ore dormite stanotte" });
+  slider.addEventListener("input", () => { shown.firstChild.textContent = hoursIt(Number(slider.value)); });
+  slider.addEventListener("change", () => saveSleep(Number(slider.value)));
+  box.replaceChildren(shown, slider, ...(data.phase ? [h("p", { class: "sub" }, `fase ${data.phase}`)] : []));
+}
+
+const hoursIt = (hours) => String(hours).replace(".", ",");
+
+async function saveSleep(hours) {
+  try {
+    await api("/api/sleep", { method: "PUT", json: { hours } });
+    toast(`Sonno salvato: ${hoursIt(hours)} ore.`);
+  } catch (failure) { toast(`Sonno non salvato: ${failure.message}`, { bad: true }); }
+  loadCards();
 }
 
 function renderHome() {
@@ -1128,7 +1149,7 @@ $("#cycle-started").addEventListener("click", cycleStarted);
 // D2-142: the Oggi cycle card opens its section of the Salute page (not when she taps the button inside it).
 $("#cycle-card").addEventListener("click", (event) => { if (!event.target.closest("button")) location.hash = "#salute/ciclo"; });
 // Design review 15 Dec: each Oggi card opens its own place (her video); a tap on a button inside does not.
-$("#sleep-card").addEventListener("click", () => { location.hash = "#salute/sonno"; });
+$("#sleep-card").addEventListener("click", (event) => { if (!event.target.closest("input, button")) location.hash = "#salute/sonno"; });
 $("#supplements-card").addEventListener("click", () => { location.hash = "#salute/integratori"; });
 $("#books-card").addEventListener("click", () => { cards.archive = !cards.archive; renderBooks(); });
 setupChat();

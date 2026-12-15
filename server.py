@@ -80,8 +80,9 @@ from urllib.parse import parse_qsl
 from types import SimpleNamespace
 from forecast import describe as describe_forecast
 from actual_time import parse_minutes, say_minutes
-from cycle import CycleSettings
+from cycle import CycleSettings, estimate_phase
 from health import health_sections
+from sleep import Sleep
 from supplements import Supplements
 from books import NewBookBody, PagesBody
 from store import (
@@ -921,6 +922,19 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
         today = live.clock().date()
         supplement_call(lambda: supplements.tick(name, today, bool(body.get("taken", True))))
         return supplement_call(lambda: supplements.status(today))
+
+    sleep_log = Sleep(memory)  # D2-134: last night's hours (slider on Oggi) in measures, with the day's phase
+
+    @api.get("/sleep")
+    def get_sleep():
+        return supplement_call(lambda: sleep_log.status(live.clock().date()))
+
+    @api.put("/sleep")
+    def save_sleep(body: dict):
+        today = live.clock().date()
+        cycle = settings().cycle
+        phase = estimate_phase(today, cycle)["phase"] if cycle else None
+        return supplement_call(lambda: sleep_log.save(today, body.get("hours"), phase))
 
     @api.get("/books")
     def get_books():

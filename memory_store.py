@@ -105,6 +105,23 @@ class Memory:
                   [{"key": key, "value": value}])
 
 
+def read_json(memory, key):
+    """A list or dict kept in kv. The kv column is text (docs/memory.sql), so Supabase
+    gives back the JSON as a string: it is decoded here. None when the key is missing."""
+    value = memory.get(key)
+    if isinstance(value, str):
+        try:
+            return json.loads(value)
+        except ValueError:
+            raise ValueError(f"kv {key!r} does not hold JSON") from None
+    return value
+
+
+def write_json(memory, key, value):
+    """Keep a list or dict in kv as JSON text, the form ``read_json`` reads back."""
+    memory.put(key, json.dumps(value))
+
+
 def reaction_summary(rows):
     """Per kind: how many were sent, and how many got each reaction (None = no reaction yet)."""
     summary = {}
