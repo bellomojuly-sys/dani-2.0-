@@ -244,33 +244,144 @@ const ASK_HINT = "Clicca per parlarne con Dani";
 
 // --- Home --------------------------------------------------------------------
 
+// --- Oggi cards (design review 15 Dec): mail summary D2-140, books D2-136, supplements D2-137 ---
+// Their data comes from their own endpoints, not from /api/state: loaded when Oggi opens,
+// every few minutes, and again after each of her taps.
+
+const CARDS_MS = 5 * 60 * 1000;
+const cards = { mail: null, books: null, supplements: null, archive: false };
+const failed = (reason) => ({ failed: reason.message || String(reason) });
+
+async function loadCards() {
+  const [mail, books, supplements] = await Promise.allSettled(
+    [api("/api/mail/summary"), api("/api/books"), api("/api/supplements")]);
+  cards.mail = mail.status === "fulfilled" ? mail.value : failed(mail.reason);
+  cards.books = books.status === "fulfilled" ? books.value : failed(books.reason);
+  cards.supplements = supplements.status === "fulfilled" ? supplements.value : failed(supplements.reason);
+  renderCards();
+}
+
+function renderCards() {
+  renderMail();
+  renderBooks();
+  renderSupplements();
+  renderSleep();
+}
+
+const note = (text, dot = "off") => h("p", { class: "muted" }, h("span", { class: "dot " + dot }), text);
+
 function renderMail() {
-  const mail = state.mail || { on: false, messages: [] };
-  const source = state.sources.gmail || {};
-  if (!mail.on) {
-    $("#mail-note").textContent = "";
-    $("#home-mail").replaceChildren(h("p", { class: "muted" }, h("span", { class: "dot off" }), "Gmail non collegato."));
+  const mail = cards.mail;
+  $("#mail-note").textContent = mail && mail.updated ? `riassunto · aggiornato alle ${clock(mail.updated)}` : "riassunto";
+  if (!mail) { $("#home-mail").replaceChildren(h("p", { class: "muted" }, "Leggo le mail…")); return; }
+  if (mail.failed || mail.error) {
+    const text = mail.failed || mail.error;  // not set up yet is grey, a real failure is red
+    $("#home-mail").replaceChildren(note(text, /non è collegato/.test(text) ? "off" : "bad"));
     return;
   }
-  if (source.ok === false) {
-    $("#mail-note").textContent = "";
-    $("#home-mail").replaceChildren(h("p", { class: "muted" }, h("span", { class: "dot bad" }), `Gmail non letto: ${source.error}`));
-    return;
+  // Her 15 Dec: "voglio solo il riassunto", grouped; newsletters and ads are already left out by the server.
+  $("#home-mail").replaceChildren(...(mail.groups.length ? mail.groups.map((group) => h("div", { class: "group" },
+    h("b", {}, group.name), ...group.lines.map((line) => h("p", {}, line))))
+    : [h("p", { class: "muted" }, "Niente di nuovo da persone o ordini.")]));
+}
+
+function renderBooks() {
+  const books = cards.books;
+  const box = $("#home-books");
+  if (!books) { box.replaceChildren(h("p", { class: "muted" }, "…")); return; }
+  if (books.failed) { box.replaceChildren(note(books.failed, "bad")); return; }
+  if (!books.enabled) { box.replaceChildren(note("Il diario dei libri non è collegato (NOTION_BOOKS_DB_ID).")); return; }
+  const kids = [];
+  const book = books.book;
+  if (book) {
+    const share = book.total_pages ? Math.min(100, Math.round(100 * book.current_page / book.total_pages)) : 0;
+    kids.push(h("div", { class: "big" }, String(book.current_page), h("small", {}, `/ ${book.total_pages} pagine`)),
+      h("div", { class: "meter" }, h("i", { style: `width:${share}%` })),
+      h("p", { class: "sub" }, book.title + (book.expected_end ? ` · lo finisci il ${dateIt(book.expected_end)}` : "")),
+      h("div", { class: "pills" }, ...[10, 25].map((n) => h("button", { class: "pill", onclick: stopThen(() => addPages(n)) }, `+${n}`)),
+        h("span", { class: "sub", style: "align-self:center" }, books.pages_today ? `oggi ${books.pages_today} pagine` : "")));
+  } else {
+    kids.push(h("p", { class: "muted" }, books.message || "Nessun libro in lettura."),
+      h("div", { class: "pills" }, h("button", { class: "pill add", onclick: stopThen(newBook) }, "+ Nuovo libro")));
   }
-  const people = mail.messages.filter((m) => !m.newsletter);
-  const newsletters = mail.messages.length - people.length;
-  $("#mail-note").textContent = `ultime 24 ore${newsletters ? ` · ${newsletters} newsletter` : ""}`;
-  // D2-081: the server sends them in reading order (scuola, risposta, persona).
-  $("#home-mail").replaceChildren(...(people.length ? people.slice(0, 6).map((m) => h("div", { class: "item" },
-    h("div", { class: "when" }, m.date ? clock(m.date) : ""),
-    h("div", { class: "body" }, h("div", { class: "title" }, m.subject),
-      h("div", { class: "meta" }, m.from_name, " ", h("span", { class: "chip" }, m.why || (m.box === "scuola" ? "scuola" : "gmail"))))))
-    : [h("div", { class: "empty" }, "Nessuna mail da persone nelle ultime 24 ore.")]));
+  if (books.notion_error) kids.push(note(books.notion_error, "bad"));
+  if (cards.archive) {
+    // Her 15 Dec: a tap on the card opens the archive of her books.
+    kids.push(h("div", { class: "list" }, ...(books.archive.length ? books.archive.map((row) => h("div", { class: "item" },
+      h("div", { class: "body" }, h("div", { class: "title" }, row.title),
+        h("div", { class: "meta" }, `${row.status} · ${row.current_page}/${row.total_pages}` + (row.end ? ` · finito il ${dateIt(row.end)}` : "")))))
+      : [h("div", { class: "empty" }, "L'archivio è vuoto.")])));
+  }
+  box.replaceChildren(...kids);
+}
+
+const stopThen = (action) => (event) => { event.stopPropagation(); action(); };
+
+async function addPages(n) {
+  // The server keeps today's total: sending the new total moves only the difference (D2-136).
+  try {
+    const saved = await api("/api/books/pages", { method: "PUT", json: { pages: (cards.books.pages_today || 0) + n } });
+    toast(saved.finished ? "Libro finito. Brava!" : saved.notion_error || `Oggi ${saved.pages_today} pagine.`, { bad: !!saved.notion_error });
+  } catch (failure) { toast(`Pagine non salvate: ${failure.message}`, { bad: true }); }
+  loadCards();
+}
+
+async function newBook() {
+  const title = prompt("Titolo del libro");
+  if (!title) return;
+  const pages = Number(prompt("Quante pagine ha?"));
+  if (!Number.isInteger(pages) || pages <= 0) { toast("Serve il numero di pagine.", { bad: true }); return; }
+  try { await api("/api/books", { method: "POST", json: { title, total_pages: pages } }); toast("Libro iniziato."); }
+  catch (failure) { toast(`Non salvato: ${failure.message}`, { bad: true }); }
+  loadCards();
+}
+
+function icon(name) {
+  // ICONS (icons.js) holds fixed Lucide shapes, never text from outside; an unknown name is drawn as a pill.
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  for (const [k, v] of Object.entries({ viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2",
+    "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })) svg.setAttribute(k, v);
+  svg.innerHTML = ICONS[name] || ICONS.pill;
+  return svg;
+}
+
+function renderSupplements() {
+  const data = cards.supplements;
+  const box = $("#home-supplements");
+  if (!data) { box.replaceChildren(h("p", { class: "muted" }, "…")); return; }
+  if (data.failed) { box.replaceChildren(note(data.failed, "bad")); return; }
+  const taken = data.supplements.filter((s) => s.taken).length;
+  // replaceChildren (not h) prints a null as text, so the count is added only when there is something to count.
+  box.replaceChildren(
+    ...(data.supplements.length ? [h("div", { class: "big" }, String(taken), h("small", {}, `/ ${data.supplements.length} presi oggi`))]
+      : [h("p", { class: "muted" }, "Aggiungi i tuoi integratori: li spunti qui ogni giorno.")]),
+    h("div", { class: "pills" },
+      ...data.supplements.map((s) => h("button", { class: "pill" + (s.taken ? " on" : ""), "aria-pressed": String(s.taken),
+        title: s.time ? `alle ${s.time}` : "", onclick: stopThen(() => tickSupplement(s)) }, icon(s.icon), s.name)),
+      h("button", { class: "pill add", onclick: stopThen(addSupplement) }, "+ Aggiungi")));
+}
+
+async function tickSupplement(supplement) {
+  try { await api(`/api/supplements/${encodeURIComponent(supplement.name)}/tick`, { method: "PUT", json: { taken: !supplement.taken } }); }
+  catch (failure) { toast(`Non segnato: ${failure.message}`, { bad: true }); }
+  loadCards();
+}
+
+async function addSupplement() {
+  const name = prompt("Nome dell'integratore");
+  if (!name) return;
+  try { await api("/api/supplements", { method: "POST", json: { name } }); }
+  catch (failure) { toast(`Non aggiunto: ${failure.message}`, { bad: true }); }
+  loadCards();
+}
+
+function renderSleep() {
+  // D2-134 (sleep with a slider) has no server part yet: an honest placeholder, never an invented number.
+  $("#home-sleep").replaceChildren(h("p", { class: "muted" }, "Le ore dormite arriveranno qui: un cursore per segnarle, poi Fitbit."));
 }
 
 function renderHome() {
   $("#home-date").textContent = dateIt(state.today);
-  renderMail();
 
   const today = state.today;
   const rows = [];
@@ -1013,6 +1124,10 @@ $("#refresh-all").addEventListener("click", () => refresh("all"));
 $("#cycle-started").addEventListener("click", cycleStarted);
 // D2-142: the Oggi cycle card opens its section of the Salute page (not when she taps the button inside it).
 $("#cycle-card").addEventListener("click", (event) => { if (!event.target.closest("button")) location.hash = "#salute/ciclo"; });
+// Design review 15 Dec: each Oggi card opens its own place (her video); a tap on a button inside does not.
+$("#sleep-card").addEventListener("click", () => { location.hash = "#salute/sonno"; });
+$("#supplements-card").addEventListener("click", () => { location.hash = "#salute/integratori"; });
+$("#books-card").addEventListener("click", () => { cards.archive = !cards.archive; renderBooks(); });
 setupChat();
 // Draw the last saved state at once, so the app is never blank while the server
 // wakes up (Render free can take a minute after a deploy); poll() then replaces it.
@@ -1034,6 +1149,8 @@ window.addEventListener("DOMContentLoaded", () => {
   route();
   poll();
   setInterval(poll, POLL_MS);
+  loadCards().catch(() => {});
+  setInterval(() => loadCards().catch(() => {}), CARDS_MS);
 });
 
 function showSavedState() {

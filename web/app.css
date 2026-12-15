@@ -292,3 +292,31 @@ width:min(448px,100%);padding:8px 16px 20px;font-family:Roboto,-apple-system,"Se
   .comp-wheel{margin:0 -14px}
   .comp-label{font-size:17px}.comp-level{font-size:15px}
 }
+
+/* Design review 15 Dec (her yes): her video's deeper glass and one idea per card, in Dani's colours and fonts. */
+.glass.deep{position:relative;overflow:hidden;background-image:linear-gradient(160deg,rgba(255,255,255,.62),rgba(255,255,255,.22) 55%,rgba(255,255,255,.30));
+box-shadow:inset 0 1px 0 #fff,inset 0 -1px 0 rgba(255,255,255,.5),inset 0 0 32px rgba(255,255,255,.35),0 24px 48px rgba(158,47,90,.16)}
+.glass.deep::before{content:"";position:absolute;inset:0 0 auto 0;height:46%;border-radius:28px 28px 60% 60%/28px 28px 24px 24px;
+background:linear-gradient(180deg,rgba(255,255,255,.55),rgba(255,255,255,0));pointer-events:none}
+.glass.deep>*{position:relative}
+.tint-lilac{background-color:rgba(237,228,247,.45)}.tint-peach{background-color:rgba(251,227,214,.45)}.tint-blush{background-color:rgba(244,211,218,.35)}
+.glass.deep h2{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.glass.deep h2 .go{margin-left:auto;font-size:12px;letter-spacing:0;text-transform:none;color:var(--ink-3);font-weight:600}
+.tile{display:flex;flex-direction:column;gap:12px;min-height:220px}
+.opens.tile{transition:transform .2s}.opens.tile:hover{transform:translateY(-3px)}
+.tile .big{font-family:var(--font-serif);font-size:64px;line-height:.9;color:var(--plum-ink);font-variant-numeric:tabular-nums}
+.tile .big small{font-family:var(--font-sans);font-size:15px;font-weight:600;color:var(--ink-3);margin-left:6px}
+.sub{font-size:13px;color:var(--ink-2);margin:0}
+.meter{height:8px;border-radius:8px;background:rgba(255,255,255,.6);overflow:hidden}
+.meter i{display:block;height:100%;border-radius:8px;background:linear-gradient(90deg,var(--peony),var(--berry))}
+.pills{display:flex;flex-wrap:wrap;gap:8px}
+.pill{display:inline-flex;align-items:center;gap:6px;border:1px solid rgba(255,255,255,.85);background:rgba(255,255,255,.55);border-radius:999px;
+padding:7px 13px;font:600 13px var(--font-sans);color:var(--ink-2);cursor:pointer}
+.pill svg{width:16px;height:16px}
+.pill.on{background:var(--berry);color:#fff;border-color:var(--berry)}
+.pill.add{border-style:dashed;color:var(--ink-3)}
+.mail .group{margin:0 0 12px}.mail .group b{display:block;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--berry-deep);margin-bottom:4px}
+.mail .group p{margin:0 0 4px;font-size:14px;line-height:1.45}
+@media (max-width:760px){.tile{min-height:0}.tile .big{font-size:54px}
+  .item .when{width:auto;white-space:nowrap}
+}
