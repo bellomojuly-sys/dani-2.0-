@@ -82,6 +82,7 @@ from forecast import describe as describe_forecast
 from actual_time import parse_minutes, say_minutes
 from cycle import CycleSettings
 from health import health_sections
+from supplements import Supplements
 from store import (
     SETTINGS_FILE,
     UserSettings,
@@ -884,6 +885,39 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
     def get_health():
         """D2-142: the sections of the "Salute" page, in her order."""
         return {"sections": health_sections(live.clock().date(), settings().cycle)}
+
+    supplements = Supplements(memory, chat_client)  # D2-137: the list in kv, the ticks in measures
+
+    def supplement_call(action):
+        try:
+            return action()
+        except KeyError as missing:
+            raise HTTPException(status_code=404, detail=f"{missing.args[0]} non è nella lista")
+        except ValueError as problem:
+            raise HTTPException(status_code=422, detail=str(problem).splitlines()[0])
+        except RuntimeError as failure:
+            raise HTTPException(status_code=502, detail=str(failure))
+
+    @api.get("/supplements")
+    def get_supplements():
+        return supplement_call(lambda: supplements.status(live.clock().date()))
+
+    @api.post("/supplements")
+    def add_supplement(body: dict):
+        today = live.clock().date()
+        supplement_call(lambda: supplements.add(str(body.get("name") or ""), today, body.get("time")))
+        return supplement_call(lambda: supplements.status(today))
+
+    @api.delete("/supplements/{name}")
+    def remove_supplement(name: str):
+        supplement_call(lambda: supplements.remove(name))
+        return supplement_call(lambda: supplements.status(live.clock().date()))
+
+    @api.put("/supplements/{name}/tick")
+    def tick_supplement(name: str, body: dict):
+        today = live.clock().date()
+        supplement_call(lambda: supplements.tick(name, today, bool(body.get("taken", True))))
+        return supplement_call(lambda: supplements.status(today))
 
     @api.get("/mood")
     def get_mood():
