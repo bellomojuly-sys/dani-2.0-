@@ -82,6 +82,7 @@ from forecast import describe as describe_forecast
 from actual_time import parse_minutes, say_minutes
 from cycle import CycleSettings
 from health import health_sections
+from books import NewBookBody, PagesBody
 from store import (
     SETTINGS_FILE,
     UserSettings,
@@ -203,7 +204,7 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
                create_block=None, create_task=None, read_tools=None, usage_log=None, life=None,
                week_focus=None, send_note=None, character=None, mood_log=None, telegram=None,
                caller=None, memory=None, mail=None, fitbit=None, set_status=None,
-               competences_path=None, set_actual_time=None, park_idea=None):
+               competences_path=None, set_actual_time=None, park_idea=None, reading=None):
     """Build the app. mark_done(task_id) performs the Notion write;
     set_status(task_id, status) puts a task back (D2-079: with it, the chat may
     mark tasks Done from her words, and "Annulla" undoes it);
@@ -236,7 +237,8 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
     f(since) -> [message dicts] (read-only); fitbit is a fitbit_client.Fitbit.
     competences_path (D2-094) is the competence map file; None = the one in
     the repository. set_actual_time(task_id, minutes) writes how long a task
-    really took in Notion (D2-121), or is None: then nothing is asked."""
+    really took in Notion (D2-121), or is None: then nothing is asked.
+    reading (D2-136) is a books.Reading: today's pages and the current book."""
     proposals = {}  # id -> Proposal waiting for her Confirm; lost at restart on purpose
     if mood_log is not None:
         # D2-126: "sono stanca" (energy 1–2 in her diary) makes that day a light day for the planner.
@@ -871,6 +873,35 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
     def get_health():
         """D2-142: the sections of the "Salute" page, in her order."""
         return {"sections": health_sections(live.clock().date(), settings().cycle)}
+
+    @api.get("/books")
+    def get_books():
+        """D2-136: today's pages, the current book with its end date, the archive."""
+        if reading is None:
+            return {"enabled": False}
+        try:
+            return {"enabled": True, **reading.status(live.clock().date())}
+        except RuntimeError as failure:  # Supabase not reachable
+            raise HTTPException(status_code=502, detail=str(failure))
+
+    @api.put("/books/pages")
+    def put_book_pages(body: PagesBody):
+        """Saved in Supabase first; a Notion failure comes back in notion_error."""
+        if reading is None:
+            raise HTTPException(status_code=503, detail="il tracker di lettura non è collegato")
+        try:
+            return reading.set_pages(live.clock().date(), body.pages)
+        except RuntimeError as failure:  # Supabase refused: nothing was saved
+            raise HTTPException(status_code=502, detail=f"pagine non salvate: {failure}")
+
+    @api.post("/books")
+    def post_book(body: NewBookBody):
+        if reading is None:
+            raise HTTPException(status_code=503, detail="il tracker di lettura non è collegato")
+        try:
+            return reading.start(live.clock().date(), body.title, body.total_pages)
+        except RuntimeError as failure:
+            raise HTTPException(status_code=502, detail=str(failure))
 
     @api.get("/mood")
     def get_mood():
@@ -1983,12 +2014,21 @@ if __name__ == "__main__":  # pragma: no cover
                                       character.current() if character else ""))
         except Exception as failure:  # never stops the refresh loop
             print(f"split: {failure!r}")
+    # D2-136: the reading tracker; pages in Supabase, the books archive in Notion.
+    import books
+
+    books_db = None if demo else os.environ.get("NOTION_BOOKS_DB_ID")
+    reading = books.Reading(memory) if not books_db else books.Reading(
+        memory, load=lambda: books.query_books(env["notion_token"], books_db),
+        progress=lambda page_id, page, finished_on: books.save_progress(env["notion_token"], page_id, page, finished_on),
+        create=lambda title, total, start: books.create_book(env["notion_token"], books_db, title, total, start))
+    print("Books: Notion archive" if books_db else "Books: no NOTION_BOOKS_DB_ID, pages only")
     app = create_app(live, mark_done, chat_client, voice_client, pin, settings_path,
                      delete_event=delete_event, move_event=move_event, create_block=create_block,
                      create_task=create_task, read_tools=read_tools, usage_log=usage_log, life=life,
                      week_focus=week_focus, send_note=send_note, character=character, mood_log=mood_log,
                      telegram=telegram, caller=caller, memory=memory, mail=mail, fitbit=fitbit,
-                     set_status=set_status, set_actual_time=set_actual_time, park_idea=park)
+                     set_status=set_status, set_actual_time=set_actual_time, park_idea=park, reading=reading)
     # Started after the app exists: after_refresh uses app.state.tick.
     threading.Thread(target=refresh_forever, args=(live, settings_path), kwargs={"after": after_refresh}, daemon=True).start()
     print(f"Dani dashboard on http://{host}:{port}" + (" (demo data)" if demo else ""))
