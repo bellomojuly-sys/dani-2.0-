@@ -203,7 +203,7 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
                create_block=None, create_task=None, read_tools=None, usage_log=None, life=None,
                week_focus=None, send_note=None, character=None, mood_log=None, telegram=None,
                caller=None, memory=None, mail=None, fitbit=None, set_status=None,
-               competences_path=None, set_actual_time=None, park_idea=None):
+               competences_path=None, set_actual_time=None, park_idea=None, mail_summary=None):
     """Build the app. mark_done(task_id) performs the Notion write;
     set_status(task_id, status) puts a task back (D2-079: with it, the chat may
     mark tasks Done from her words, and "Annulla" undoes it);
@@ -236,7 +236,8 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
     f(since) -> [message dicts] (read-only); fitbit is a fitbit_client.Fitbit.
     competences_path (D2-094) is the competence map file; None = the one in
     the repository. set_actual_time(task_id, minutes) writes how long a task
-    really took in Notion (D2-121), or is None: then nothing is asked."""
+    really took in Notion (D2-121), or is None: then nothing is asked.
+    mail_summary (D2-140) is a mail_summary.MailSummary, or None."""
     proposals = {}  # id -> Proposal waiting for her Confirm; lost at restart on purpose
     if mood_log is not None:
         # D2-126: "sono stanca" (energy 1–2 in her diary) makes that day a light day for the planner.
@@ -861,6 +862,18 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
             raise HTTPException(status_code=503, detail="chat non configurata: manca DEEPSEEK_API_KEY")
         live.update_priority(settings().context, force=True)
         return {"ok": live.outcome["ok"], "reason": live.outcome["reason"]}
+
+    @api.get("/mail/summary")
+    def get_mail_summary():
+        """D2-140: the mail as a few grouped lines for "Oggi", not a list."""
+        if mail is None:
+            return {"groups": [], "error": "Gmail non è collegato (GMAIL_USER, GMAIL_APP_PASSWORD)", "updated": None}
+        if mail_summary is None:
+            return {"groups": [], "error": "riassunto non configurato: manca DEEPSEEK_API_KEY", "updated": None}
+        messages = recent_mail()
+        if mail_cache["error"]:
+            return {"groups": [], "error": mail_cache["error"], "updated": None}
+        return mail_summary.current(messages)
 
     @api.get("/forecast")
     def get_forecast():
@@ -1939,6 +1952,11 @@ if __name__ == "__main__":  # pragma: no cover
             },
         }, read_mail_tool)
         print("Mail: Gmail read-only")
+    mail_summary = None
+    if mail is not None and model_client is not None:
+        from mail_summary import MailSummary
+
+        mail_summary = MailSummary(MeteredClient(model_client, usage_log, "mail"), clock, memory)
     fitbit = None
     if os.environ.get("FITBIT_CLIENT_ID") and os.environ.get("FITBIT_CLIENT_SECRET") and memory is not None:
         from fitbit_client import Fitbit
@@ -1988,7 +2006,8 @@ if __name__ == "__main__":  # pragma: no cover
                      create_task=create_task, read_tools=read_tools, usage_log=usage_log, life=life,
                      week_focus=week_focus, send_note=send_note, character=character, mood_log=mood_log,
                      telegram=telegram, caller=caller, memory=memory, mail=mail, fitbit=fitbit,
-                     set_status=set_status, set_actual_time=set_actual_time, park_idea=park)
+                     set_status=set_status, set_actual_time=set_actual_time, park_idea=park,
+                     mail_summary=mail_summary)
     # Started after the app exists: after_refresh uses app.state.tick.
     threading.Thread(target=refresh_forever, args=(live, settings_path), kwargs={"after": after_refresh}, daemon=True).start()
     print(f"Dani dashboard on http://{host}:{port}" + (" (demo data)" if demo else ""))
