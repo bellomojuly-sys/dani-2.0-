@@ -100,7 +100,7 @@ For the tests, coverage and mutation testing, install the dev tools too:
 
 ## Status
 
-Full roadmap with every microphase: [`docs/ROADMAP.md`](docs/ROADMAP.md). Study objectives: [`docs/STUDY-PLAN.md`](docs/STUDY-PLAN.md). Active now: **Stabilizzazione** (7 Dec): D2-130 closed 15 Dec; **D2-131** (the daily flows checked on her phone, D2-129 and D2-130 included). No new feature until D2-131 is closed.
+Full roadmap with every microphase: [`docs/ROADMAP.md`](docs/ROADMAP.md). Study objectives: [`docs/STUDY-PLAN.md`](docs/STUDY-PLAN.md). Active now: **Stabilizzazione** (7 Dec): D2-130 closed 15 Dec; D2-131 (the daily flows checked on her phone) stays open and is done gradually; new features restart with **D2-132** (her decision, 15 Dec). 
 
 | Step | What | State |
 |---|---|---|
@@ -177,7 +177,9 @@ Full roadmap with every microphase: [`docs/ROADMAP.md`](docs/ROADMAP.md). Study 
 | D2-098 | Competence map: each measured area shows its sub-topic scores as bars | ✅ 2 Dec |
 | D2-129 | Correct a task's real time with another button; the question survives a restart | 🟡 7 Dec `2cf323b` — her Telegram check pending |
 | D2-130 | "Ho finito X": the time question, then "hai finito anche quello?" for a block of X later today, or "vuoi anticipare Y?" with 30 min free; her yes moves Y's next block to today. No week plan | ✅ 15 Dec `88b6add` — closed on her decision, Telegram check inside D2-131 |
-| D2-131 | Walk-through on her phone of the 🟡 rows she uses every day | Active |
+| D2-131 | Walk-through on her phone of the 🟡 rows she uses every day | Open, done gradually |
+| D2-132 | A morning sentence on WhatsApp (channel chosen with her first) | Active |
+| D2-133 | The "Oggi" page as tiles in the app | ⬜ |
 | D2-072 | Calendar page like Google Calendar: day / 3 days / week / month, any week, drag to move (preview → yes), event card | Built 🟡 26 Nov |
 | D2-054 | Whisper live; phone audio sent as `.m4a` | Done 23 Nov |
 | D2-038 | Online on Render | After the demo (secrets on Render) |
