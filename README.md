@@ -56,6 +56,7 @@ A terminal program where one LLM chooses between three Python tools and returns 
 | 2026-11-30 | Dani may search and read everything I share with its Notion integration, not only an allow-list | The sharing in Notion is the boundary I already control; read-only; an id is accepted only if search returned it. Full text: `docs/DECISION-LOG-D2-085-whole-notion.md` |
 | 2026-12-06 | A portfolio review that does not fit is one calm line at the end of a plan, never the "⚠️ Attenta" on top; the top line speaks only of the plan's own blocks | Her 6 Dec: "se questa settimana è G02, perché mi parla di G03?"; the reviews stay official (`docs/DECISION-LOG-D2-128-review-note.md`) |
 | 2026-12-15 | Telegram is only for quick messages: today's tasks in the morning, "ho fatto X" with the real time, new tasks, the evening check-in that marks what she did. Plans and reviews in the middle of the week go to the app | Four rounds of shortening single messages did not stop "troppo lunghi, troppo complicati": the cause was Telegram used as the main screen (`docs/DECISION-LOG-telegram-quick-messages.md`) |
+| 2026-12-15 | The daily values of the "Oggi" page (sleep, energy, pages, supplements, each with the cycle phase) are saved in Supabase `measures`, not in Notion | A selector must save even when Notion does not answer (`docs/DECISION-LOG-D2-133-daily-values.md`) |
 
 ## How to run
 
