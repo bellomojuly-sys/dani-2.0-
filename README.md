@@ -57,6 +57,7 @@ A terminal program where one LLM chooses between three Python tools and returns 
 | 2026-12-06 | A portfolio review that does not fit is one calm line at the end of a plan, never the "⚠️ Attenta" on top; the top line speaks only of the plan's own blocks | Her 6 Dec: "se questa settimana è G02, perché mi parla di G03?"; the reviews stay official (`docs/DECISION-LOG-D2-128-review-note.md`) |
 | 2026-12-15 | Telegram is only for quick messages: today's tasks in the morning, "ho fatto X" with the real time, new tasks, the evening check-in that marks what she did. Plans and reviews in the middle of the week go to the app | Four rounds of shortening single messages did not stop "troppo lunghi, troppo complicati": the cause was Telegram used as the main screen (`docs/DECISION-LOG-telegram-quick-messages.md`) |
 | 2026-12-15 | The daily motivational sentence is one of 100 fixed sentences in the code, chosen by the date, at the end of the morning message on Telegram (not WhatsApp, not written by the model) | Free, deterministic and testable; the morning message stays without the model; WhatsApp is paid or against its terms (`docs/DECISION-LOG-D2-132-motivation.md`) |
+| 2026-12-15 | The daily values of the "Oggi" page (sleep, energy, pages, supplements, each with the cycle phase) are saved in Supabase `measures`, not in Notion | A selector must save even when Notion does not answer (`docs/DECISION-LOG-D2-133-daily-values.md`) |
 
 ## How to run
 
@@ -101,7 +102,7 @@ For the tests, coverage and mutation testing, install the dev tools too:
 
 ## Status
 
-Full roadmap with every microphase: [`docs/ROADMAP.md`](docs/ROADMAP.md). Study objectives: [`docs/STUDY-PLAN.md`](docs/STUDY-PLAN.md). Active now: **Stabilizzazione** (7 Dec): D2-130 closed 15 Dec; D2-131 (the daily flows checked on her phone) stays open and is done gradually; new features restart: D2-132 built, **D2-133** active (the "Oggi" page as tiles with a Salute section), then D2-134 and D2-135 — (her decision, 15 Dec). 
+Full roadmap with every microphase: [`docs/ROADMAP.md`](docs/ROADMAP.md). Study objectives: [`docs/STUDY-PLAN.md`](docs/STUDY-PLAN.md). Active now: **Stabilizzazione** (7 Dec): D2-130 closed 15 Dec; D2-131 (the daily flows checked on her phone) stays open and is done gradually; new features restart with **D2-132** (her decision, 15 Dec). 
 
 | Step | What | State |
 |---|---|---|
@@ -180,12 +181,14 @@ Full roadmap with every microphase: [`docs/ROADMAP.md`](docs/ROADMAP.md). Study 
 | D2-130 | "Ho finito X": the time question, then "hai finito anche quello?" for a block of X later today, or "vuoi anticipare Y?" with 30 min free; her yes moves Y's next block to today. No week plan | ✅ 15 Dec `88b6add` — closed on her decision, Telegram check inside D2-131 |
 | D2-131 | Walk-through on her phone of the 🟡 rows she uses every day | Open, done gradually |
 | D2-132 | A motivational sentence as the last line of the morning message on Telegram: 100 fixed sentences, one per day by date | 🟡 15 Dec — her review of the sentences and a real morning pending |
-| D2-133 | The "Oggi" page: sentence of the day, cycle phase with its dates, today by time, then the tiles with a Salute section | 🟡 15 Dec — built, her walk-through and real data pending |
-| D2-134 | Workouts in the year: N / 208, expected by today, behind or ahead, skipped by 31 Dec | ⬜ |
-| D2-135 | Steps tile: by hand, then from Fitbit | ⬜ |
-| D2-136 | Classes tile (dance, step, zumba), apart from the 208 | ⬜ |
-| D2-137 | Telegram in the evening from the expected day of the period, every evening until "È partito" | ⬜ |
-| D2-138 | Cycle history with averages and charts, on the Salute dashboard (for her gynaecologist) | ⬜ |
+| D2-133 | The "Oggi" page as tiles in the app | ⬜ |
+| D2-141 | The cycle phase with its start and end dates on the Oggi card | 🟡 15 Dec — built, her walk-through pending |
+| D2-142 | The "Salute" page, reached from every Oggi card | ▶ this session |
+| D2-143 | Workouts in the year: N / 208, expected, behind or ahead, skipped | ⬜ |
+| D2-144 | Classes (dance, step, zumba), apart from the 208 | ⬜ |
+| D2-145 | Steps, by hand until Fitbit | ⬜ |
+| D2-146 | The evening period message on Telegram until "È partito" | ⬜ |
+| D2-147 | Cycle history with averages and a chart, for her gynaecologist | ⬜ |
 | D2-072 | Calendar page like Google Calendar: day / 3 days / week / month, any week, drag to move (preview → yes), event card | Built 🟡 26 Nov |
 | D2-054 | Whisper live; phone audio sent as `.m4a` | Done 23 Nov |
 | D2-038 | Online on Render | After the demo (secrets on Render) |

@@ -50,7 +50,7 @@ def _phase_of_day(day, settings):
 
 
 def _phase_days(day, settings):
-    """D2-133: the first and last cycle day of the phase that ``day`` is in.
+    """D2-141: the first and last cycle day of the phase that ``day`` is in.
 
     Found with the same rule as the phase itself (``_phase_of_day``), walking
     back and forward while the phase stays the same, so the dates can never
@@ -68,7 +68,7 @@ def estimate_phase(today, settings):
     """Return {"phase", "day", "late_days", "hint", "estimated", "next_start",
     "phase_start", "phase_end"} for ``today``.
 
-    ``phase_start`` and ``phase_end`` (D2-133) are the dates of the current
+    ``phase_start`` and ``phase_end`` (D2-141) are the dates of the current
     phase. For a period that is due but not confirmed, the phase began three
     days before the expected start and its end is unknown (None): it ends
     when she says the period has started.

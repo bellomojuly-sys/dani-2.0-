@@ -270,9 +270,6 @@ function renderMail() {
 
 function renderHome() {
   $("#home-date").textContent = dateIt(state.today);
-  $("#home-sentence").textContent = state.sentence || "";
-  // D2-133: no health source is connected yet, so the tile says so and shows no number.
-  $("#home-sleep").replaceChildren(h("p", { class: "placeholder" }, "Google Health non collegato: qui arriverà il sonno di stanotte."));
   renderMail();
 
   const today = state.today;
@@ -323,7 +320,7 @@ function renderHome() {
     $("#home-cycle").replaceChildren(h("p", { class: "muted" }, "Imposta la data del ciclo in Impostazioni per vedere la fase."));
   } else {
     const detail = cycle.day ? `giorno ${cycle.day}` : (cycle.late_days ? `${cycle.late_days} giorni di ritardo` : "atteso oggi");
-    // D2-133: the phase with its dates; a late period has no end date until she says it started.
+    // D2-141: the phase with its dates; a late period has no end date until she says it started.
     const dates = cycle.phase_end ? `dal ${dateIt(cycle.phase_start)} al ${dateIt(cycle.phase_end)}`
       : `dal ${dateIt(cycle.phase_start)}, finché non inizia`;
     $("#home-cycle").replaceChildren(
@@ -482,118 +479,10 @@ function route() {
   }
   if (page === "impostazioni") loadSettings().catch((failure) => toast(failure.message, { bad: true }));
   if (page === "impostazioni") loadBriefing().catch(() => {});
-  if (page === "home") { loadMood(); loadFocus(); loadForecast(); }
   if (page === "calendario" && cal.view) { cal.scrolled = false; requestAnimationFrame(drawCalendar); }
   if (page === "competenze") loadCompetences().catch((failure) => toast(failure.message, { bad: true }));
   if (page === "consumi") loadUsage().catch((failure) => toast(failure.message, { bad: true }));
   window.scrollTo(0, 0);
-}
-
-// --- forecasts (D2-065) --------------------------------------------------------------
-
-async function loadForecast() {
-  let data;
-  try { data = await api("/api/forecast"); } catch (failure) { return; }
-  const card = $("#forecast-card");
-  card.hidden = !data.rows.length && !data.error;
-  if (card.hidden) return;
-  const tone = { "in linea": "ok", "stretta": "warn", "oltre": "warn", "a rischio": "bad", "scaduta": "bad" };
-  $("#home-forecast").replaceChildren(...(data.error ? [h("p", { class: "muted" }, `Previsioni non disponibili: ${data.error}`)] : []),
-    ...data.lines.map((line, n) => h("p", { class: "forecast " + (tone[data.rows[n].status] || "") }, line)));
-}
-
-// --- the mood diary (D2-064) ------------------------------------------------------
-
-const ENERGY = ["", "a terra", "stanca", "così così", "bene", "al massimo"];
-
-function renderMood(diary) {
-  $("#mood-card").hidden = !diary.enabled;
-  if (!diary.enabled) return;
-  const box = $("#home-mood");
-  if (diary.mood) {
-    const m = diary.mood;
-    box.replaceChildren(h("p", {}, `Oggi: energia ${m.energy}/5 (${ENERGY[m.energy]})` +
-      (m.sleep != null ? ` · ${m.sleep} ore di sonno` : "") + (m.note ? ` · \u201c${m.note}\u201d` : "")),
-      h("button", { class: "btn ghost small", onclick: () => askMood(diary) }, "Cambia"));
-    return;
-  }
-  askMood(diary);
-}
-
-function askMood(diary) {
-  let energy = diary.mood ? diary.mood.energy : 0;
-  const buttons = [1, 2, 3, 4, 5].map((n) => h("button", { class: "btn ghost small energy", "data-n": n,
-    onclick: () => { energy = n; for (const b of buttons) b.classList.toggle("on", Number(b.dataset.n) === n); } },
-    `${n} · ${ENERGY[n]}`));
-  for (const b of buttons) b.classList.toggle("on", Number(b.dataset.n) === energy);
-  const sleep = h("input", { type: "number", min: "0", max: "16", step: "0.5", placeholder: "ore di sonno" });
-  const note = h("input", { type: "text", maxlength: "500", placeholder: "in due parole (facoltativo)" });
-  if (diary.mood) { sleep.value = diary.mood.sleep ?? ""; note.value = diary.mood.note || ""; }
-  const status = h("span", { class: "meta" });
-  $("#home-mood").replaceChildren(h("div", { class: "row" }, buttons), h("div", { class: "row" }, sleep, note),
-    h("div", { class: "row" }, h("button", { class: "btn small", onclick: async () => {
-      if (!energy) { status.textContent = "Scegli un numero da 1 a 5."; return; }
-      try {
-        renderMood(await api("/api/mood", { method: "PUT", json: {
-          energy, sleep: sleep.value === "" ? null : Number(sleep.value), note: note.value } }));
-        toast("Segnato nel diario.");
-      } catch (failure) { status.textContent = `Non salvato: ${failure.message}`; }
-    } }, "Salva"), status));
-}
-
-async function loadMood() {
-  try { renderMood(await api("/api/mood")); } catch (failure) { /* the card stays hidden */ }
-}
-
-// --- the week's focus and the Sunday check-in (D2-060) --------------------------
-
-function weekLabel(monday) {
-  return `settimana del ${dateIt(monday)}`;
-}
-
-function planFromFocus(focus) {
-  openChat();
-  send(`Proponimi la ${focus.ask_week === focus.next_week ? "prossima settimana" : "settimana"} partendo dal mio focus: ` +
-    `${focus.ask_week === focus.next_week ? focus.next_focus : focus.this_focus}`);
-}
-
-function renderFocus(focus) {
-  const card = $("#focus-card");
-  card.hidden = !focus.enabled;
-  if (!focus.enabled) return;
-  const box = $("#home-focus");
-  const shown = [];
-  if (focus.this_focus) shown.push(h("p", {}, h("b", {}, "Questa settimana: "), focus.this_focus));
-  if (focus.next_focus) shown.push(h("p", {}, h("b", {}, "Prossima settimana: "), focus.next_focus));
-  if (!focus.ask) {
-    box.replaceChildren(...shown, h("div", { class: "row" },
-      h("button", { class: "btn small", onclick: () => planFromFocus(focus) }, "Proponimi la settimana"),
-      h("button", { class: "btn ghost small", onclick: () => askFocus(focus, true) }, "Cambia il focus")));
-    return;
-  }
-  askFocus(focus, false, shown);
-}
-
-function askFocus(focus, editing, shown = []) {
-  const week = editing ? (new Date().getDay() === 0 ? focus.next_week : focus.this_week) : focus.ask_week;
-  const current = week === focus.next_week ? focus.next_focus : focus.this_focus;
-  const question = editing ? `Il focus della ${weekLabel(week)}` : focus.question;
-  const field = h("textarea", { rows: "3", placeholder: "Es. chiudere AMX-08, due candidature, 3 ore di Python" });
-  field.value = current || "";
-  const note = h("span", { class: "meta" });
-  $("#home-focus").replaceChildren(...shown, h("p", { class: "question" }, question), field,
-    h("div", { class: "row" }, h("button", { class: "btn small", onclick: async () => {
-      note.textContent = "Salvo…";
-      try {
-        const saved = await api("/api/focus", { method: "PUT", json: { week, text: field.value } });
-        renderFocus(saved);
-        toast("Focus salvato.");
-      } catch (failure) { note.textContent = `Non salvato: ${failure.message}`; }
-    } }, "Salva"), note));
-}
-
-async function loadFocus() {
-  try { renderFocus(await api("/api/focus")); } catch (failure) { /* the card stays hidden */ }
 }
 
 // --- token monitoring (D2-057) -------------------------------------------------

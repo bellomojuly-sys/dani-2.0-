@@ -86,7 +86,7 @@ def test_an_unconfirmed_start_counts_only_for_the_period_length():
     assert [low_energy_day(date(2026, 12, day), cycle) for day in (1, 5, 6, 20)] == [True, True, False, False]
 
 
-# D2-133: the phase has a start and an end date, shown on the "Oggi" page.
+# D2-141: the phase has a start and an end date, shown on the "Oggi" page.
 
 @pytest.mark.parametrize(
     "today, start, end",

@@ -19,7 +19,6 @@ import threading
 from datetime import datetime, time, timedelta
 
 from cycle import estimate_phase, low_energy_day
-from motivation import sentence_for
 from dashboard import order_tasks, week_from
 from models import Event, Step
 from actual_time import ratios as estimate_ratios
@@ -340,8 +339,5 @@ class Live:
             ],
             "priority": {"ok": outcome["ok"], "reason": outcome["reason"]},
             "cycle": cycle,
-            # D2-133: the sentence of the day on top of the "Oggi" page, the
-            # same one the morning message ends with (D2-132).
-            "sentence": sentence_for(today),
             "calendars": sorted({event.calendar for event in all_events}),
         }
