@@ -63,7 +63,7 @@ rewritten on this model after F5 and the pending quizzes.
 | Field | Value |
 |---|---|
 | Done | D2-001 to D2-023, D2-051 (7 Oct–11 Nov 2026). Gates M01, M02, M03 passed in code |
-| **Active** | **Stabilizzazione** (7 Dec, her decision): **D2-130** — "ho finito X" no longer sends the week. D2-129 built and merged in `main`, waiting for her check on Telegram. Then D2-131 (the daily flows checked with her on the phone). Every ⬜ row is frozen until D2-131 is closed; D2-092 and the 🟡 rows of 3 Dec are checked inside D2-131 |
+| **Active** | **Stabilizzazione** (7 Dec, her decision; 15 Dec: Telegram only for quick messages): **D2-130** — "ho finito X" no longer sends the week. D2-129 built and merged in `main`, waiting for her check on Telegram. Then D2-131 (the daily flows checked with her on the phone). Every ⬜ row is frozen until D2-131 is closed; D2-092 and the 🟡 rows of 3 Dec are checked inside D2-131 |
 | Then | V1 closes with D2-055. Next: M17 — Dani plans my whole life (D2-056 to D2-061) |
 | After the demo | Walk-throughs of the 🟡 rows (suspended 11 Nov, my decision), D2-038 (secrets on Render), D2-024a (secret guard) |
 | Target | Gate M09, the app demo, by Friday 13 November |
@@ -383,15 +383,36 @@ plan of the whole week until next Tuesday. **Rule of this phase: no new
 feature.** Every ⬜ row below is frozen until D2-131 is closed. A bug found in
 real use becomes a new row here, before the frozen ones.
 
+**Telegram is only for quick messages (15 Dec, her decision).** "Dani mi deve
+solo ricordare i task della giornata"; Telegram is for quick exchanges: "ho fatto X",
+"aggiungi questo task", the real time of a task, without opening the computer.
+Telegram keeps the morning message as it is ("buongiorno, oggi hai questo,
+questo e questo", so she does not open the calendar), "ho finito X" → "quanto ci
+hai messo?" → "vuoi anticipare Y?" (D2-130), the Fatto / Non fatto buttons and the
+evening "com'è andata oggi?". She does not always follow the plan, because she
+often changes it as her priorities change, so the evening answer (often a voice
+message) must mark the tasks she did in Notion. Plans and reviews in the middle
+of the week are not for Telegram. Open question (asked 15 Dec): does the Sunday plan
+with Conferma tutto (D2-128, her request of 3 Dec) stay on Telegram or move to the app? Decision Log: `docs/DECISION-LOG-telegram-quick-messages.md`.
+
 | ID | Build | Visible output | Verify | Status |
 |---|---|---|---|---|
 | D2-129 | Her 7 Dec: "se segno 2 ore e poi mi rendo conto che ce ne ho messe 4 e ho sbagliato a cliccare, non me lo fa fare". Cause: after the first answer `save_actual_time` forgets the question (`closed.pop`), so another button answers "non ho chiesto il tempo per questo task"; the question also lives only in memory and is lost when Render restarts. Now another time button under the same question replaces the saved value (her answer: a button, not the app); the open question survives a restart | The real time can be corrected | Tests: "2 h" then "4 h" → Notion holds 240, read back; the second answer says "Corretto"; after a restart the button still saves; a task never asked is still refused. Real check: she corrects one task on Telegram | 🟡 7 Dec `2cf323b` — built, tests green, walk-through done with her; ✅ after her real check on Telegram (2 h then 4 h → "Dato sovrascritto", Notion 240) |
 | D2-130 | Her 7 Dec: "le ho detto sì, ho finito tutta la prima fase, e mi ha rimandato il programma di tutta la settimana fino a martedì prossimo". Cause: D2-080 runs the week review after every "ho finito X" and proposes the 7 days again. Marking the task Done was right: the next task is already in tomorrow's calendar, nothing has to be planned again. Now after "ho finito X" Dani only asks "quanto ci hai messo?" and, when a block of that task later today becomes free, adds one line: "Ho N ore libere oggi, vuoi anticipare Y?" (Y = the next open task of the priority order). No week plan; the week is proposed again only on Sunday (D2-128) or when she asks (/settimana) | "Ho finito" is calm | Tests: "ho finito X" with blocks for the rest of the week → no plan, the time question; with a free block today → the one line with the hours and Y; without free time → no line; the model is not asked to plan. Real check: she says "ho finito" on Telegram | ⬜ |
-| D2-131 | Walk-through on her phone of the 🟡 rows she uses every day: D2-121 (quanto ci hai messo), D2-128 (Sunday plan and Conferma tutto), D2-092 and D2-124 (the week the planner makes), D2-125 (riprogramma), D2-090 (Fatto / Non fatto), D2-089 (morning briefing), D2-091 (evening check-in). One at a time, in real use: each closes ✅ with the date of her check, or its bug becomes a new row before this one | The Dani I use every day works | Each listed row is ✅ or has a bug row; no listed row stays 🟡 | ⬜ |
+| D2-131 | Walk-through on her phone of the 🟡 rows she uses every day: D2-121 (quanto ci hai messo), D2-128 (Sunday plan and Conferma tutto), D2-092 and D2-124 (the week the planner makes), D2-125 (riprogramma), D2-090 (Fatto / Non fatto), D2-089 (morning briefing), D2-091 (evening check-in: her 15 Dec, she answers with a voice message naming what she did, and each of those tasks is marked Done in Notion and read back, also when it was not in today's plan). One at a time, in real use: each closes ✅ with the date of her check, or its bug becomes a new row before this one | The Dani I use every day works | Each listed row is ✅ or has a bug row; no listed row stays 🟡 | ⬜ |
 
 **Frozen until D2-131 is closed:** D2-115 to D2-120 (🟡 not in daily use
 stay as they are), D2-093, D2-096, D2-097, D2-099, the gap analysis, the M10
 evaluation set, M17–M19 rows still ⬜, Sprint 4–5, and everything in "Later".
+
+**Proposed 15 Dec (her requests), frozen like the rows above.** They start
+after D2-131, and each one asks her first, because each one adds a channel or a
+dependency.
+
+| ID | Build | Visible output | Verify | Status |
+|---|---|---|---|---|
+| D2-132 | Her 15 Dec: "vorrei anche una frase motivazionale, però non la voglio su Telegram. Possiamo farlo su WhatsApp senza pagare Meta?" One short sentence in the morning on WhatsApp. First step, before any code: choose the channel with her. The official WhatsApp Business Platform charges per template message (and from Oct 2026 also inside the 24 h window); the free routes are unofficial (a third-party bot or a WhatsApp Web session) and can break or get the number blocked. Decision Log before the build | A sentence on WhatsApp in the morning | Tests with a fake sender: one message a day, never twice, never on Telegram. Real: it arrives on her phone | ⬜ |
+| D2-133 | Her 15 Dec, after a video of a "dream planner": the app's "Oggi" page as tiles she reads at a glance (the day, today's tasks to tick, sleep from Fitbit, mail to answer, cycle), in place of the messages that are no longer sent on Telegram. Needs the Fitbit/Google Health and mail rows first | Her day in one look, in the app | Browser check at desktop and 375 px on real data | ⬜ |
 
 ## Sprint 4–5 (16 November – 18 December) — Dani on a real week
 
@@ -567,3 +588,4 @@ Stop and ask me (and propose a Decision Log) if a change:
 | 2026-12-06 | D2-128 fixed after her first real Sunday plan ("non va bene"): whole week, readable titles, no scraps, quarter-hour starts, the review note at the end. Her decision: the task deadlines are soft, the portfolio reviews stay official |
 | 2026-12-07 | New phase **Stabilizzazione** (her decision): no new feature until the daily flows work. New rows D2-129 (correct the real time with another button), D2-130 ("ho finito X" asks the time and offers free time today, no week plan; changes the D2-080 rule) and D2-131 (walk-through of the daily 🟡 rows). Every ⬜ row is frozen; no renumbering, the new IDs are the next free ones |
 | 2026-12-07 | D2-129 built (`2cf323b`) and merged in `main`; it closes ✅ after her real check on Telegram. Active moves to D2-130 |
+| 2026-12-15 | Her decision: Telegram is only for quick messages (today's tasks in the morning, "ho fatto X", new tasks, real times, the evening check-in); plans and reviews in the middle of the week are not for Telegram (the Sunday plan: open question). D2-130 confirmed as written; D2-131 also checks that the evening voice answer marks the tasks she did. New rows D2-132 (a morning sentence on WhatsApp, channel to choose) and D2-133 (the "Oggi" page as tiles), frozen until D2-131 |
