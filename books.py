@@ -54,6 +54,8 @@ class Book(BaseModel):
     start: Optional[date] = None
     end: Optional[date] = None
     status: Literal["Da leggere", "In lettura", "Finito"] = TO_READ
+    author: str = ""
+    summary: str = ""  # a few lines about the book, written in Notion, shown on the card
 
     @model_validator(mode="after")
     def _not_past_the_last_page(self):
@@ -122,6 +124,8 @@ def book_from_page(page):
             start=day("Inizio"),
             end=day("Fine"),
             status=_select_name(props.get("Stato") or {}) or TO_READ,
+            author=_plain_text((props.get("Autore") or {}).get("rich_text")),
+            summary=_plain_text((props.get("Riassunto") or {}).get("rich_text")),
         )
     except (KeyError, ValueError, ValidationError) as problem:
         raise ValueError(f"Notion page {page.get('id')!r} is not a valid book: {problem}") from None

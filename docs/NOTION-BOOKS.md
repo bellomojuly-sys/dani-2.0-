@@ -6,7 +6,7 @@ The reading tracker reads and writes one Notion database. Today's pages are
 
 ## Database
 
-Name: **Dani — libri** (any name works; the server finds it by id).
+Name: **Dani — libri** (any name works; the server finds it by id). Created 15 Dec under the "Dani" page: id `437ba5db412581b6b051d49f3926457c`.
 
 | Property | Type | Values / notes |
 |---|---|---|
@@ -15,6 +15,8 @@ Name: **Dani — libri** (any name works; the server finds it by id).
 | `Pagina attuale` | Number | integer, 0 to `Pagine totali`; empty is read as 0 |
 | `Inizio` | Date | the day she started (no time) |
 | `Fine` | Date | the day she finished; written by Dani on the last page |
+| `Autore` | Text | the authors (her 15 Dec); empty is allowed |
+| `Riassunto` | Text | a short summary shown on the book card (her 15 Dec); empty is allowed |
 | `Stato` | Select | exactly three options: `Da leggere`, `In lettura`, `Finito`; empty is read as `Da leggere` |
 
 Property names and option names must match exactly (case and accents): the
