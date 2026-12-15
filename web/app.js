@@ -297,7 +297,10 @@ function renderBooks() {
     const share = book.total_pages ? Math.min(100, Math.round(100 * book.current_page / book.total_pages)) : 0;
     kids.push(h("div", { class: "big" }, String(book.current_page), h("small", {}, `/ ${book.total_pages} pagine`)),
       h("div", { class: "meter" }, h("i", { style: `width:${share}%` })),
-      h("p", { class: "sub" }, book.title + (book.expected_end ? ` · lo finisci il ${dateIt(book.expected_end)}` : "")),
+      h("p", { class: "sub" }, book.title + (book.author ? ` · ${book.author}` : "")
+        + (book.expected_end ? ` · lo finisci il ${dateIt(book.expected_end)}` : "")),
+      // Her 15 Dec: a short summary of the book she is reading (1–3 sentences from the server, may be empty).
+      ...(book.summary ? [h("p", { class: "summary" }, book.summary)] : []),
       h("div", { class: "pills" }, ...[10, 25].map((n) => h("button", { class: "pill", onclick: stopThen(() => addPages(n)) }, `+${n}`)),
         h("span", { class: "sub", style: "align-self:center" }, books.pages_today ? `oggi ${books.pages_today} pagine` : "")));
   } else {
@@ -308,7 +311,7 @@ function renderBooks() {
   if (cards.archive) {
     // Her 15 Dec: a tap on the card opens the archive of her books.
     kids.push(h("div", { class: "list" }, ...(books.archive.length ? books.archive.map((row) => h("div", { class: "item" },
-      h("div", { class: "body" }, h("div", { class: "title" }, row.title),
+      h("div", { class: "body" }, h("div", { class: "title" }, row.title + (row.author ? ` · ${row.author}` : "")),
         h("div", { class: "meta" }, `${row.status} · ${row.current_page}/${row.total_pages}` + (row.end ? ` · finito il ${dateIt(row.end)}` : "")))))
       : [h("div", { class: "empty" }, "L'archivio è vuoto.")])));
   }

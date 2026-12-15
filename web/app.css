@@ -320,3 +320,4 @@ padding:7px 13px;font:600 13px var(--font-sans);color:var(--ink-2);cursor:pointe
 @media (max-width:760px){.tile{min-height:0}.tile .big{font-size:54px}
   .item .when{width:auto;white-space:nowrap}
 }
+.tile .summary{margin:0;font-size:13px;line-height:1.5;color:var(--ink-2);font-style:italic}
