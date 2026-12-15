@@ -1,6 +1,9 @@
 """The morning message (D2-061, short since D2-078): a pure function of the dashboard state."""
 
+from datetime import date
+
 from briefing import build_briefing
+from motivation import sentence_for
 
 
 def _event(today, start, end, title, all_day=False):
@@ -33,7 +36,8 @@ def test_the_morning_message_is_the_day_in_time_order_then_what_matters_and_the_
         "09:00 Applied GenAI\n"
         "13:00 AMEXIO · AMX-09 + AMX-10 parte 1\n\n"
         "La cosa che conta oggi: AMX-09 Case model (era per il 28/11).\n"
-        "Ciclo: fase ovulatoria (stima). Picco di energia: chiamate, presentazioni, cose sociali.")
+        "Ciclo: fase ovulatoria (stima). Picco di energia: chiamate, presentazioni, cose sociali.\n\n"
+        + sentence_for(date(2026, 11, 30)))
 
 
 def test_a_deadline_within_a_week_is_named_and_a_far_one_is_not():
@@ -68,7 +72,7 @@ def test_two_overlapping_events_are_flagged_but_a_block_a_lezione_is_not():
 
 def test_an_empty_day_says_so_and_missing_parts_are_left_out():
     text = build_briefing(_state("2026-11-25", events=[], tasks=[], cycle=None))["text"]
-    assert text == "Oggi il calendario è vuoto."
+    assert text == "Oggi il calendario è vuoto.\n\n" + sentence_for(date(2026, 11, 25))
 
 
 def test_sunday_is_rest_without_a_task_to_push():
@@ -81,3 +85,11 @@ def test_the_old_noise_is_gone():
     for gone in ("Domani", "Blocchi proposti", "Le priorità", "focus", "come stai", "Ieri"):
         assert gone not in text
     assert len(text.splitlines()) <= 10
+
+
+def test_the_sentence_of_the_day_is_the_last_line_every_day_sunday_included():
+    # D2-132, her 15 Dec: a motivational sentence with the morning plan, every day.
+    for today in ("2026-11-29", "2026-11-30", "2026-12-01"):  # a Sunday, a Monday, a Tuesday
+        text = build_briefing(_state(today))["text"]
+        assert text.splitlines()[-1] == sentence_for(date.fromisoformat(today))
+        assert text.splitlines()[-2] == ""  # a blank line keeps it apart from the plan
