@@ -184,6 +184,7 @@ Full roadmap with every microphase: [`docs/ROADMAP.md`](docs/ROADMAP.md). Study 
 | D2-134 | Workouts in the year: N / 208, expected by today, behind or ahead, skipped by 31 Dec | ⬜ |
 | D2-135 | Steps tile: by hand, then from Fitbit | ⬜ |
 | D2-136 | Classes tile (dance, step, zumba), apart from the 208 | ⬜ |
+| D2-137 | Telegram on the expected day of the period: "È partito" / "Non ancora" | ⬜ |
 | D2-072 | Calendar page like Google Calendar: day / 3 days / week / month, any week, drag to move (preview → yes), event card | Built 🟡 26 Nov |
 | D2-054 | Whisper live; phone audio sent as `.m4a` | Done 23 Nov |
 | D2-038 | Online on Render | After the demo (secrets on Render) |
