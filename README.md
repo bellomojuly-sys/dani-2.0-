@@ -58,6 +58,7 @@ A terminal program where one LLM chooses between three Python tools and returns 
 | 2026-12-15 | Telegram is only for quick messages: today's tasks in the morning, "ho fatto X" with the real time, new tasks, the evening check-in that marks what she did. Plans and reviews in the middle of the week go to the app | Four rounds of shortening single messages did not stop "troppo lunghi, troppo complicati": the cause was Telegram used as the main screen (`docs/DECISION-LOG-telegram-quick-messages.md`) |
 | 2026-12-15 | The daily motivational sentence is one of 100 fixed sentences in the code, chosen by the date, at the end of the morning message on Telegram (not WhatsApp, not written by the model) | Free, deterministic and testable; the morning message stays without the model; WhatsApp is paid or against its terms (`docs/DECISION-LOG-D2-132-motivation.md`) |
 | 2026-12-15 | The daily values of the "Oggi" page (sleep, energy, pages, supplements, each with the cycle phase) are saved in Supabase `measures`, not in Notion | A selector must save even when Notion does not answer (`docs/DECISION-LOG-D2-133-daily-values.md`) |
+| 2026-12-15 | The agent writes all the code, also the first two of a repeated kind | Her words: "non è un progetto universitario, devi farli tu"; Dani is a personal tool, the goal is a working assistant soon |
 
 ## How to run
 
