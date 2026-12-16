@@ -81,7 +81,8 @@ from types import SimpleNamespace
 from forecast import describe as describe_forecast
 from actual_time import parse_minutes, say_minutes
 from cycle import CycleSettings, estimate_phase
-from cycle_history import CycleHistory, expected_start
+from cycle_history import CycleHistory, expected_start, lengths_from
+import period_check
 from cycle_history import describe as describe_history
 from health import health_sections
 from health_series import build_series, period_range
@@ -107,6 +108,7 @@ SUNDAY_PLAN_HOUR = 18  # D2-128: Sunday evening, next week's plan on Telegram
 ASKED_TIME_KEY = "asked_time:"  # D2-129: + task id → {"title", "minutes"} in the memory store
 SUNDAY_PLAN_KEY = "sunday_plan_sent"  # the last Sunday it went out, in the memory store
 SETTINGS_KEY = "settings"  # her 15 Dec: the settings (cycle first) kept in the memory store, Render wipes the disk
+PERIOD_ASKED_KEY = "period_asked"  # D2-146: the last evening Dani asked "ti è arrivato il ciclo?"
 BRIEFING_KEY = "briefing_sent"  # D2-089: the last day the briefing went out, in the memory store
 
 REFRESH_SECONDS = 60
@@ -566,6 +568,7 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
         )
         save_settings(updated)
         record_start(current.cycle, updated.cycle)
+        updated = settings()  # D2-147: a new start may have brought the history's averages in
         # Her context must act now, not at the next background refresh: re-ask
         # the priority with the new context (update_priority already skips the
         # LLM call when nothing changed). The plan follows by itself, because
@@ -598,9 +601,21 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
         if before is not None and before.confirmed and before.start == after.start:
             return  # the same confirmed start saved again (she changed something else)
         try:
-            cycle_history.started(after.start, expected_start(before, after.start))
+            table = cycle_history.started(after.start, expected_start(before, after.start))
         except (RuntimeError, ValueError) as failure:
             raise HTTPException(status_code=502, detail=f"ciclo salvato, ma lo storico no: {failure}")
+        sync_lengths(table)
+
+    def sync_lengths(table):
+        """Her 16 Dec: the history's averages become the cycle and period lengths in Settings,
+        so the phases and the expected day follow her real cycles. Nothing without a cycle set."""
+        found = lengths_from(table["averages"])
+        current = settings()
+        if found and current.cycle is not None:
+            cycle = current.cycle.model_copy(update=found)
+            if cycle != current.cycle:
+                save_settings(current.model_copy(update={"cycle": cycle}))
+        return {**table, "settings_lengths": found}
 
     def history_call(action):
         try:
@@ -626,17 +641,17 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
     @api.post("/cycle/history")
     def post_cycle_history(body: dict):
         """A past cycle typed by hand: {"start", "end"?}."""
-        return history_call(lambda: cycle_history.add(str(body.get("start") or ""), body.get("end") or None))
+        return sync_lengths(history_call(lambda: cycle_history.add(str(body.get("start") or ""), body.get("end") or None)))
 
     @api.put("/cycle/history/{start}/end")
     def put_cycle_end(start: str, body: dict):
         """The last day of a period: {"end"}; "Finito oggi" sends today."""
         end = iso_day(str(body.get("end") or live.clock().date().isoformat()))
-        return history_call(lambda: cycle_history.ended(iso_day(start), end))
+        return sync_lengths(history_call(lambda: cycle_history.ended(iso_day(start), end)))
 
     @api.delete("/cycle/history/{start}")
     def delete_cycle(start: str):
-        return history_call(lambda: cycle_history.remove(iso_day(start)))
+        return sync_lengths(history_call(lambda: cycle_history.remove(iso_day(start))))
 
     @api.post("/chat")
     def post_chat(body: ChatBody):
@@ -1681,6 +1696,19 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
                 text = "Questo bottone non c'è più: usa Fatto o Non fatto."
             telegram["answer"](update["callback_id"], text)
             return {"ok": True}
+        if update["kind"] == "button" and update["data"] in (period_check.STARTED, period_check.NOT_YET):
+            # D2-146: her answer to "ti è arrivato il ciclo?".
+            if update["data"] == period_check.STARTED:
+                try:
+                    post_cycle_started()
+                    text = "Segnato: è iniziato oggi. Ricalcolo le fasi e lo metto nello storico."
+                except HTTPException as failure:
+                    text = f"Non segnato: {failure.detail}"
+            else:
+                text = "Ok, te lo richiedo domani sera."
+            telegram["answer"](update["callback_id"], text)
+            tell(text)
+            return {"ok": True}
         if update["kind"] == "button" and update["data"].startswith("t:"):
             # D2-121: a time button under "quanto ci hai messo?".
             _, task_id, minutes = (update["data"].split(":") + ["", ""])[:3]
@@ -1811,6 +1839,8 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
                 tell(text)
             except RuntimeError:
                 pass
+        if any(message["kind"] == "evening" for message in planned):
+            ask_period(now)
         if now.weekday() == 6 and any(message["kind"] == "evening" for message in planned):
             # D2-080: with the evening check-in, the week review and a new plan when something
             # changed. D2-091: only on Sunday evening, her words: "dovrebbe mandarmelo solo la domenica".
@@ -1823,6 +1853,21 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
         return len(planned) + len(later)
 
     app.state.tick = tick
+
+    period_asked = set()  # D2-146: the days already asked, also in the memory store (a restart)
+
+    def ask_period(now):
+        """With the evening check-in, from the expected day until "È partito": once a day."""
+        due = period_check.period_due(now.date(), settings().cycle)
+        if due is None or now.date() in period_asked or remember("get", PERIOD_ASKED_KEY) == now.date().isoformat():
+            return
+        try:
+            tell(period_check.period_question(due, say_day), period_check.BUTTONS)
+        except RuntimeError as failure:
+            print(f"period question: {failure}")
+            return
+        period_asked.add(now.date())
+        remember("put", PERIOD_ASKED_KEY, now.date().isoformat())
 
     def telegram_note(title, text, at=None, priority=None, link=None):
         if at is not None:

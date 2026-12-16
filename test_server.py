@@ -1835,3 +1835,99 @@ def test_the_goal_of_the_month_is_served(tmp_path):
     http = TestClient(create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None))
     goal = http.get("/api/goal").json()["goal"]
     assert goal["goal"] and goal["month"].endswith("2027")
+
+
+# --- D2-146: "ti è arrivato il ciclo?" with the evening check-in --------------------------
+
+
+def _period_rig(tmp_path, cycle, memory=None, no_memory=False):
+    rig, tg = Rig(tmp_path), FakeTelegram()
+    memory = None if no_memory else memory if memory is not None else FakeMemory()
+    app = create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None, telegram=tg, memory=memory)
+    http = TestClient(app)
+    http.put("/api/settings", json={"context": "", "cycle": cycle, "tickable_calendars": []})
+    return http, app, tg, memory
+
+
+def _period_questions(tg):
+    return [(text, buttons) for text, buttons in tg.sent if buttons and buttons[0][1] == "p:started"]
+
+
+EVENING = NOW.replace(hour=21, minute=0, second=30)  # NOW is Tuesday 10 Nov
+
+
+def test_no_period_question_before_the_expected_day(tmp_path):
+    _, app, tg, _ = _period_rig(tmp_path, {"start": "2026-11-12", "cycle_length": 28, "period_length": 5, "confirmed": False})
+    app.state.tick(EVENING)
+    assert any("com'è andata" in text for text, _ in tg.sent)  # the evening check-in went out
+    assert _period_questions(tg) == []
+
+
+def test_on_the_expected_evening_the_question_goes_once_with_its_buttons(tmp_path):
+    http, app, tg, memory = _period_rig(tmp_path, {"start": "2026-11-10", "cycle_length": 28, "period_length": 5, "confirmed": False})
+    app.state.tick(EVENING)
+    app.state.tick(EVENING + timedelta(minutes=5))
+    asked = _period_questions(tg)
+    assert len(asked) == 1 and asked[0][0].startswith("Oggi ti dovrebbe arrivare il ciclo")
+    assert [label for label, _ in asked[0][1]] == ["È partito", "Non ancora"]
+    restarted = create_app(Rig(tmp_path).live, list().append, None, None, None, str(tmp_path / "settings.json"),
+                           web_dir=None, telegram=tg, memory=memory)
+    restarted.state.tick(EVENING)  # a restart the same evening asks nothing again
+    assert len(_period_questions(tg)) == 1
+
+
+def test_after_non_ancora_she_is_asked_again_the_next_evening_with_the_days_late(tmp_path):
+    http, app, tg, _ = _period_rig(tmp_path, {"start": "2026-11-09", "cycle_length": 28, "period_length": 5, "confirmed": False})
+    app.state.tick(EVENING)
+    assert "1 giorno di ritardo" in _period_questions(tg)[-1][0]
+    _post(http, {"callback_query": {"id": "q", "data": "p:not_yet", "message": {"chat": {"id": 42}}}})
+    assert tg.answers[-1] == "Ok, te lo richiedo domani sera."
+    app.state.tick(EVENING + timedelta(days=1))
+    assert len(_period_questions(tg)) == 2 and "2 giorni di ritardo" in _period_questions(tg)[-1][0]
+
+
+def test_e_partito_confirms_the_start_fills_the_history_and_the_questions_stop(tmp_path):
+    http, app, tg, _ = _period_rig(tmp_path, {"start": "2026-11-08", "cycle_length": 28, "period_length": 5, "confirmed": False})
+    app.state.tick(EVENING)
+    _post(http, {"callback_query": {"id": "q", "data": "p:started", "message": {"chat": {"id": 42}}}})
+    assert tg.answers[-1].startswith("Segnato: è iniziato oggi")
+    cycle = http.get("/api/settings").json()["cycle"]
+    assert (cycle["start"], cycle["confirmed"]) == ("2026-11-10", True)
+    history = http.get("/api/cycle/history").json()["cycles"]
+    assert [(c["start"], c["expected"], c["late_days"]) for c in history] == [("2026-11-10", "2026-11-08", 2)]
+    app.state.tick(EVENING + timedelta(days=1))
+    assert len(_period_questions(tg)) == 1
+
+
+def test_the_history_averages_become_the_lengths_in_settings(tmp_path):
+    # Her 16 Dec: the average of her real cycles replaces the length she typed.
+    http, _, _, _ = _period_rig(tmp_path, {"start": "2026-11-08", "cycle_length": 28, "period_length": 5, "confirmed": False})
+    http.post("/api/cycle/history", json={"start": "2026-08-01", "end": "2026-08-04"})
+    http.post("/api/cycle/history", json={"start": "2026-08-31", "end": "2026-09-03"})
+    answer = http.post("/api/cycle/history", json={"start": "2026-10-01", "end": "2026-10-04"}).json()
+    assert answer["settings_lengths"] == {"cycle_length": 31, "period_length": 4}  # (30 + 31) / 2 = 30.5 → 31
+    cycle = http.get("/api/settings").json()["cycle"]
+    assert (cycle["cycle_length"], cycle["period_length"], cycle["start"]) == (31, 4, "2026-11-08")
+
+
+def test_without_a_finished_cycle_the_settings_lengths_stay(tmp_path):
+    http, _, _, _ = _period_rig(tmp_path, {"start": "2026-11-08", "cycle_length": 28, "period_length": 5, "confirmed": False})
+    assert http.post("/api/cycle/history", json={"start": "2026-10-01"}).json()["settings_lengths"] == {}
+    assert http.get("/api/settings").json()["cycle"]["cycle_length"] == 28
+
+
+def test_without_supabase_the_question_still_goes_once_an_evening(tmp_path):
+    _, app, tg, _ = _period_rig(tmp_path, {"start": "2026-11-10", "cycle_length": 28, "period_length": 5, "confirmed": False},
+                                no_memory=True)
+    app.state.tick(EVENING)
+    app.state.tick(EVENING - timedelta(minutes=1))  # the clock steps back: the evening is due again
+    app.state.tick(EVENING)
+    assert sum("com'è andata" in text for text, _ in tg.sent) == 2  # the check-in went twice...
+    assert len(_period_questions(tg)) == 1  # ...the question once
+
+
+def test_e_partito_brings_the_new_average_into_settings(tmp_path):
+    http, _, _, _ = _period_rig(tmp_path, {"start": "2026-11-08", "cycle_length": 28, "period_length": 5, "confirmed": False})
+    http.post("/api/cycle/history", json={"start": "2026-10-08", "end": "2026-10-12"})
+    _post(http, {"callback_query": {"id": "q", "data": "p:started", "message": {"chat": {"id": 42}}}})
+    assert http.get("/api/settings").json()["cycle"]["cycle_length"] == 33  # 8 Oct → 10 Nov

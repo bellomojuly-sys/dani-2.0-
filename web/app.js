@@ -570,11 +570,24 @@ async function loadSettings() {
     $("#period-length").value = settings.cycle.period_length;
     $("#cycle-confirmed").checked = settings.cycle.confirmed;
   }
+  loadHistoryNote();
   const names = [...new Set([...(state ? state.calendars : []), ...settings.tickable_calendars])].sort();
   const chosen = new Set(settings.tickable_calendars.map((n) => n.toLowerCase()));
   $("#tickable").replaceChildren(...(names.length ? names.map((name) => h("label", { class: "check" },
     h("input", { type: "checkbox", value: name, checked: chosen.has(name.toLowerCase()) ? "" : false }), name))
     : [h("div", { class: "empty" }, "Nessun calendario letto finora.")]));
+}
+
+async function loadHistoryNote() {
+  // Her 16 Dec: say where the two lengths come from once the history has them.
+  try {
+    const { averages } = await api("/api/cycle/history");
+    const parts = [averages.length != null && `ciclo ${String(averages.length).replace(".", ",")} giorni su ${averages.finished} ${averages.finished === 1 ? "ciclo completo" : "cicli completi"}`,
+      averages.period_days != null && `flusso ${String(averages.period_days).replace(".", ",")} giorni`].filter(Boolean);
+    $("#cycle-from-history").textContent = parts.length
+      ? `Dallo storico (Salute → Ciclo): ${parts.join(", ")}. Le durate si aggiornano da sole a ogni ciclo.`
+      : "Quando lo storico ha un ciclo completo (Salute → Ciclo), le durate si aggiornano da sole.";
+  } catch (_) { $("#cycle-from-history").textContent = ""; }
 }
 
 async function saveSettings() {
