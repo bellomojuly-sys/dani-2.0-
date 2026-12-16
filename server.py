@@ -82,6 +82,7 @@ from forecast import describe as describe_forecast
 from actual_time import parse_minutes, say_minutes
 from cycle import CycleSettings, estimate_phase
 from health import health_sections
+from health_series import build_series, period_range
 from goals import month_goal
 from sleep import Sleep
 from supplements import Supplements
@@ -962,6 +963,32 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
         cycle = settings().cycle
         phase = estimate_phase(today, cycle)["phase"] if cycle else None
         return supplement_call(lambda: sleep_log.save(today, body.get("hours"), phase))
+
+    def measure_rows(since):
+        """D2-139: the daily measures since a day; without Supabase, the copies kept in this process."""
+        if memory is not None:
+            return memory.measures(since)
+        rows = [{"day": day.isoformat(), "name": name, "value": value, "source": "app"}
+                for (day, name), value in list(sleep_log.local.items()) + list(supplements.local_ticks.items())
+                if day >= since]
+        if reading is not None:
+            rows += reading.store.measures(since)
+        return rows
+
+    @api.get("/health/series")
+    def get_health_series(period: str = "week", start: str | None = None, end: str | None = None):
+        """D2-139: sleep, energy, pages and supplements day by day, each day with its cycle phase."""
+        today = live.clock().date()
+        try:
+            first, last = period_range(today, period, start, end)
+        except ValueError as problem:
+            raise HTTPException(status_code=422, detail=str(problem))
+        try:
+            rows = measure_rows(first)
+            names = [item.name for item in supplements.items()]
+        except RuntimeError as failure:  # Supabase not reachable: said, never an empty chart
+            raise HTTPException(status_code=502, detail=f"dati non letti: {failure}")
+        return {"period": period, **build_series(rows, first, last, today, settings().cycle, names)}
 
     @api.get("/books")
     def get_books():

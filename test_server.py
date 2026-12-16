@@ -188,6 +188,26 @@ def test_the_health_page_reads_the_saved_cycle_and_waits_for_the_rest(rig):
     assert (cycle["data"]["phase"], cycle["data"]["phase_start"], cycle["placeholder"]) == ("mestruale", "2026-11-10", None)
 
 
+def test_a_saved_card_value_reaches_the_salute_charts(rig):
+    # D2-139: what she saves on an Oggi card (sleep, a supplement tick) is in the Salute series the same day.
+    assert rig.http.put("/api/sleep", json={"hours": 6.5}).status_code == 200
+    rig.http.post("/api/supplements", json={"name": "Creatina"})
+    rig.http.put("/api/supplements/Creatina/tick", json={"taken": True})
+    series = rig.http.get("/api/health/series").json()
+    assert (series["start"], series["end"]) == ("2026-11-09", "2026-11-15")
+    today = next(d for d in series["days"] if d["day"] == "2026-11-10")
+    assert (today["sleep"], today["supplements"]) == (6.5, 1)
+    assert series["summary"]["supplements"] == [{"name": "Creatina", "days": 1}]
+    month = rig.http.get("/api/health/series", params={"period": "month"}).json()
+    assert (month["start"], month["end"], len(month["days"])) == ("2026-11-01", "2026-11-30", 30)
+
+
+def test_a_wrong_salute_period_is_refused(rig):
+    assert rig.http.get("/api/health/series", params={"period": "year"}).status_code == 422
+    answer = rig.http.get("/api/health/series", params={"period": "custom", "start": "2026-11-10", "end": "2026-11-01"})
+    assert answer.status_code == 422
+
+
 def test_started_today_works_without_previous_cycle_settings(rig):
     assert rig.http.post("/api/cycle/started").json()["cycle_length"] == 28
 

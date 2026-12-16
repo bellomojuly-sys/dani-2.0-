@@ -323,3 +323,34 @@ padding:7px 13px;font:600 13px var(--font-sans);color:var(--ink-2);cursor:pointe
 .tile .summary{margin:0;font-size:13px;line-height:1.5;color:var(--ink-2);font-style:italic}
 /* D2-134: the sleep slider on the Sonno card */
 .slider{width:100%;margin:10px 0 4px;accent-color:var(--berry);height:28px;cursor:pointer}
+
+/* the Salute charts (D2-139): one period for all, bars and a line coloured by the cycle phase */
+.health-bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin:0 0 18px}
+.health-bar input[type=date]{width:auto;padding:6px 10px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;font-weight:600;color:var(--ink-2)}
+.legend .key{display:inline-flex;align-items:center;gap:6px}
+.legend i,.pill .swatch{width:10px;height:10px;border-radius:50%;display:inline-block}
+#page-salute .live{margin-bottom:14px}
+.chart-box{display:flex;flex-direction:column;gap:12px}
+.chart-box .stat .big{font-size:36px}
+.health-chart{height:140px;gap:2px}
+.health-chart .bar{box-shadow:0 0 0 1px rgba(255,255,255,.9)}
+.health-chart .bar:hover,.health-chart .bar:focus{filter:brightness(.85);outline:none}
+.health-chart .bar.empty{background:none;box-shadow:none;border-bottom:2px dotted rgba(43,26,36,.18)}
+.health-chart .bar.future{border-bottom-style:solid;border-color:rgba(43,26,36,.06)}
+.timeline{display:flex;gap:2px;font-size:12px;font-weight:600;color:var(--ink-2)}
+.timeline .seg{min-width:0;display:flex;flex-direction:column;gap:4px}
+.timeline .seg i{height:8px;border-radius:4px}
+.timeline .seg span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.energy{position:relative;padding-left:18px}
+.energy-y{position:absolute;left:0;top:0;height:150px;display:flex;flex-direction:column;justify-content:space-between;font-size:11px;color:var(--ink-3);padding:4px 0}
+.energy-svg{width:100%;height:150px;display:block;overflow:visible}
+.energy-svg .grid-line{stroke:rgba(43,26,36,.1);stroke-width:1;vector-effect:non-scaling-stroke}
+.energy-svg .energy-path{fill:none;stroke:var(--plum-ink);stroke-width:2;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.energy-svg .dot-mark{stroke:#fff;stroke-width:2;vector-effect:non-scaling-stroke}
+.energy-svg .hit{fill:transparent;cursor:default}
+.energy-svg .hit:focus{outline:none;fill:rgba(43,26,36,.08)}
+#health-table{margin-top:20px}
+#health-table:empty{display:none}
+#health-table summary{cursor:pointer;font-weight:700;color:var(--berry-deep)}
+#health-table table{margin-top:12px}

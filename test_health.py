@@ -10,7 +10,7 @@ TODAY = date(2026, 12, 15)
 
 def test_the_sections_are_in_her_order():
     keys = [section["key"] for section in health_sections(TODAY, None)]
-    assert keys == ["sonno", "energia", "integratori", "ciclo", "allenamenti", "corsi", "passi"]
+    assert keys == ["sonno", "energia", "integratori", "ciclo", "allenamenti", "corsi", "passi", "lettura"]
 
 
 def test_a_section_without_data_has_a_placeholder_and_no_numbers():

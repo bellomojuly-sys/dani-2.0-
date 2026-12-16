@@ -2,8 +2,8 @@
 
 Giulia, 15 Dec: "Oggi" shows only today's values; each card opens this page,
 where the charts and everything else about her health live. Her order:
-sleep, energy, supplements, cycle, workouts, classes, steps (the books have a
-page of their own, D2-136).
+sleep, energy, supplements, cycle, workouts, classes, steps; reading last (her
+16 Dec: the reading card opens Salute like the others, D2-139).
 
 A section whose data is not saved yet says so in ``placeholder`` and carries
 no numbers: the page never invents a value. Each later row fills its own
@@ -22,6 +22,8 @@ SECTIONS = [
     ("allenamenti", "Allenamenti", "Il contatore dei 208 allenamenti dell'anno è in arrivo."),
     ("corsi", "Corsi", "Danza, step e zumba sono in arrivo."),
     ("passi", "Passi", "I passi di oggi sono in arrivo: prima a mano, poi da Fitbit."),
+    # Her 16 Dec: every Oggi card opens Salute, the reading card too (D2-139).
+    ("lettura", "Lettura", "Le pagine lette arriveranno dalla card Lettura della pagina Oggi."),
 ]
 
 

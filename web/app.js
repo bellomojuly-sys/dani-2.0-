@@ -248,7 +248,7 @@ const ASK_HINT = "Clicca per parlarne con Dani";
 // every few minutes, and again after each of her taps.
 
 const CARDS_MS = 5 * 60 * 1000;
-const cards = { mail: null, books: null, supplements: null, sleep: null, archive: false };
+const cards = { mail: null, books: null, supplements: null, sleep: null };
 const failed = (reason) => ({ failed: reason.message || String(reason) });
 
 async function loadCards() {
@@ -298,8 +298,12 @@ function renderMail() {
 }
 
 function renderBooks() {
+  // Her 16 Dec: the reading card opens Salute like the others; there it also shows the archive.
+  for (const box of cardBoxes("books")) drawBooks(box, !!box.closest("#page-salute"));
+}
+
+function drawBooks(box, withArchive) {
   const books = cards.books;
-  const box = $("#home-books");
   if (!books) { box.replaceChildren(h("p", { class: "muted" }, "…")); return; }
   if (books.failed) { box.replaceChildren(note(books.failed, "bad")); return; }
   if (!books.enabled) { box.replaceChildren(note("Il diario dei libri non è collegato (NOTION_BOOKS_DB_ID).")); return; }
@@ -320,8 +324,8 @@ function renderBooks() {
       h("div", { class: "pills" }, h("button", { class: "pill add", onclick: stopThen(newBook) }, "+ Nuovo libro")));
   }
   if (books.notion_error) kids.push(note(books.notion_error, "bad"));
-  if (cards.archive) {
-    // Her 15 Dec: a tap on the card opens the archive of her books.
+  if (withArchive) {
+    // Her 15 Dec: the archive of her books.
     kids.push(h("div", { class: "list" }, ...(books.archive.length ? books.archive.map((row) => h("div", { class: "item" },
       h("div", { class: "body" }, h("div", { class: "title" }, row.title + (row.author ? ` · ${row.author}` : "")),
         h("div", { class: "meta" }, `${row.status} · ${row.current_page}/${row.total_pages}` + (row.end ? ` · finito il ${dateIt(row.end)}` : "")))))
@@ -337,8 +341,8 @@ async function addPages(n) {
   try {
     const saved = await api("/api/books/pages", { method: "PUT", json: { pages: (cards.books.pages_today || 0) + n } });
     toast(saved.finished ? "Libro finito. Brava!" : saved.notion_error || `Oggi ${saved.pages_today} pagine.`, { bad: !!saved.notion_error });
-  } catch (failure) { toast(`Pagine non salvate: ${failure.message}`, { bad: true }); }
-  loadCards();
+    afterSave("lettura");
+  } catch (failure) { toast(`Pagine non salvate: ${failure.message}`, { bad: true }); loadCards(); }
 }
 
 async function newBook() {
@@ -383,9 +387,11 @@ function drawSupplements(box) {
 }
 
 async function tickSupplement(supplement) {
-  try { await api(`/api/supplements/${encodeURIComponent(supplement.name)}/tick`, { method: "PUT", json: { taken: !supplement.taken } }); }
-  catch (failure) { toast(`Non segnato: ${failure.message}`, { bad: true }); }
-  loadCards();
+  try {
+    await api(`/api/supplements/${encodeURIComponent(supplement.name)}/tick`, { method: "PUT", json: { taken: !supplement.taken } });
+    toast(supplement.taken ? `${supplement.name}: tolto.` : `${supplement.name}: preso oggi.`);
+    afterSave("integratori");
+  } catch (failure) { toast(`Non segnato: ${failure.message}`, { bad: true }); loadCards(); }
 }
 
 async function addSupplement() {
@@ -420,8 +426,16 @@ async function saveSleep(hours) {
   try {
     await api("/api/sleep", { method: "PUT", json: { hours } });
     toast(`Sonno salvato: ${hoursIt(hours)} ore.`);
-  } catch (failure) { toast(`Sonno non salvato: ${failure.message}`, { bad: true }); }
-  loadCards();
+    afterSave("sonno");
+  } catch (failure) { toast(`Sonno non salvato: ${failure.message}`, { bad: true }); loadCards(); }
+}
+
+function afterSave(section) {
+  // Her 16 Dec: a value saved on an Oggi card takes her to its section of Salute, where the chart has it;
+  // saved on Salute itself, the charts are drawn again. Only after a real save: a failure stays where she is.
+  loadCards().catch(() => {});
+  if (location.hash.startsWith("#salute")) loadSeries();
+  else location.hash = "#salute/" + section;
 }
 
 const TOP_PRIORITIES = 3;
@@ -645,27 +659,7 @@ function route() {
   if (page === "salute") loadHealth(part).catch((failure) => toast(failure.message, { bad: true }));
 }
 
-// --- the Salute page (D2-142) -----------------------------------------------------
-
-// Her 15 Dec: the Oggi cards are copied here, live (the same data and buttons), not a placeholder.
-const LIVE_CARDS = { ciclo: "cycle", sonno: "sleep", integratori: "supplements" };
-
-function healthBody(section) {
-  if (LIVE_CARDS[section.key]) return [h("div", { "data-card": LIVE_CARDS[section.key] })];
-  if (!section.data) return [h("p", { class: "placeholder" }, section.placeholder)];  // never an invented number
-  return [];
-}
-
-async function loadHealth(part) {
-  const { sections } = await api("/api/health");
-  $("#health-sections").replaceChildren(...sections.map((section) =>
-    h("article", { class: "glass deep span6" + (["sonno", "integratori"].includes(section.key) ? " tile" : ""), id: "salute-" + section.key }, h("h2", {}, section.title), ...healthBody(section))));
-  if (state) renderHome();  // fills the cycle box
-  renderSupplements();
-  renderSleep();
-  const target = part && document.getElementById("salute-" + part);
-  if (target) target.scrollIntoView({ block: "start" });
-}
+// --- the Salute page: web/health.js (D2-142, D2-139) ------------------------------
 
 // --- token monitoring (D2-057) -------------------------------------------------
 
@@ -1170,7 +1164,7 @@ $("#cycle-card").addEventListener("click", (event) => { if (!event.target.closes
 // Design review 15 Dec: each Oggi card opens its own place (her video); a tap on a button inside does not.
 $("#sleep-card").addEventListener("click", (event) => { if (!event.target.closest("input, button")) location.hash = "#salute/sonno"; });
 $("#supplements-card").addEventListener("click", () => { location.hash = "#salute/integratori"; });
-$("#books-card").addEventListener("click", () => { cards.archive = !cards.archive; renderBooks(); });
+$("#books-card").addEventListener("click", () => { location.hash = "#salute/lettura"; });
 setupChat();
 // Draw the last saved state at once, so the app is never blank while the server
 // wakes up (Render free can take a minute after a deploy); poll() then replaces it.
@@ -1188,6 +1182,7 @@ if ("serviceWorker" in navigator) {
 
 // After DOMContentLoaded, so calendar.js (loaded after this file) is there too.
 window.addEventListener("DOMContentLoaded", () => {
+  setupHealthPeriod();  // web/health.js
   showSavedState();
   route();
   poll();
