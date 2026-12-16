@@ -60,6 +60,7 @@ A terminal program where one LLM chooses between three Python tools and returns 
 | 2026-12-15 | The daily values of the "Oggi" page (sleep, energy, pages, supplements, each with the cycle phase) are saved in Supabase `measures`, not in Notion | A selector must save even when Notion does not answer (`docs/DECISION-LOG-D2-133-daily-values.md`) |
 | 2026-12-15 | The agent writes all the code, also the first two of a repeated kind | Her words: "non è un progetto universitario, devi farli tu"; Dani is a personal tool, the goal is a working assistant soon |
 | 2026-12-16 | With Supabase set, all of Dani's data is in Supabase (or Notion), none on Render's disk: the settings file is used only without Supabase | Her words: "tutti i dati devono stare su Supabase e non su Render"; the file next to the Supabase copy caused D2-148 (an old file, an overwrite from empty defaults). With the paid Render plan the server no longer sleeps, but the disk is still wiped at every deploy (D2-150) |
+| 2026-12-16 | Her two pages ("Chi sono e come pianifico", "Chi è Dani"), the mood diary, the week's focus and the token usage are in Supabase, not Notion; she edits the pages in Settings. Tasks, projects, the books archive and the parked ideas stay in Notion | Her words: "devo essere sicura che venga letto" and "Supabase è più sicuro… sono più tranquilla". Supabase holds only Dani's data (EU, row-level security, only the server key); the Notion key reads all she shares. Cost: no page history and no downloadable backup on the free Supabase plan (D2-151) |
 
 ## How to run
 

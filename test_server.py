@@ -631,7 +631,7 @@ def test_the_life_page_goes_into_the_chat_prompt_and_its_status_into_the_state(t
     http = TestClient(app)
     assert http.post("/api/chat", json={"message": "pianifica", "history": []}).status_code == 200
     assert "lavoro entro dicembre" in chat.seen["messages"][0]["content"]
-    assert http.get("/api/state").json()["life_context"] == {"on": True, "chars": 57, "error": None}
+    assert http.get("/api/state").json()["life_context"] == {"on": True, "chars": 57, "error": None, "stored": "notion"}
 
 
 # --- D2-059 / D2-071: a plan from the chat, one message and one yes --------------
@@ -1872,3 +1872,46 @@ def test_the_goal_of_the_month_is_served(tmp_path):
     http = TestClient(create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None))
     goal = http.get("/api/goal").json()["goal"]
     assert goal["goal"] and goal["month"].endswith("2027")
+
+
+# --- D2-151: her two pages in Supabase, edited in Settings ----------------------------
+def page_app(tmp_path, memory):
+    import supabase_stores as own
+    from context import LifeContext
+
+    rig = Rig(tmp_path)
+    life = LifeContext(lambda: own.read_page(memory, "life"))
+    character = LifeContext(lambda: own.read_page(memory, "character"))
+    app = create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None, life=life,
+                     character=character, own_pages=lambda name, text: own.write_page(memory, name, text))
+    return TestClient(app), life
+
+
+def test_her_life_page_is_saved_in_supabase_and_read_by_dani_at_once(tmp_path):
+    memory = SlowMemory(down=False)
+    http, life = page_app(tmp_path, memory)
+    answer = http.put("/api/pages/life", json={"text": "Niente studio la domenica."})
+    assert answer.status_code == 200 and answer.json() == {"name": "life", "chars": 26, "stored": "supabase"}
+    assert memory.kv["page:life"] == "Niente studio la domenica."
+    assert life.current() == "Niente studio la domenica."  # in the next prompt, not at the next refresh
+    assert http.get("/api/pages").json()["life"] == "Niente studio la domenica."
+    assert http.get("/api/state").json()["life_context"]["stored"] == "supabase"
+
+
+def test_a_page_save_that_supabase_refuses_is_told(tmp_path):
+    memory = SlowMemory(down=False)
+    http, _ = page_app(tmp_path, memory)
+    memory.fail_put = True
+    answer = http.put("/api/pages/character", json={"text": "Dani è diretta."})
+    assert answer.status_code == 502 and "Supabase" in answer.json()["detail"]
+
+
+def test_an_unknown_page_is_refused(tmp_path):
+    http, _ = page_app(tmp_path, SlowMemory(down=False))
+    assert http.put("/api/pages/other", json={"text": "x"}).status_code == 422
+
+
+def test_without_supabase_the_pages_endpoint_says_they_are_in_notion(tmp_path):
+    rig = Rig(tmp_path)
+    http = TestClient(create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None))
+    assert http.get("/api/pages").status_code == 404

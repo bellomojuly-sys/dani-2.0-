@@ -80,6 +80,8 @@ textarea{resize:vertical;line-height:1.5}
 .btn:disabled{opacity:.5;cursor:default}
 .savebar{display:flex;align-items:center;gap:14px;margin-top:20px}
 .savebar .muted{margin:0}
+#own-pages h2:not(:first-child){margin-top:30px}
+#own-pages .savebar{margin-top:12px}
 
 .nowline{position:absolute;left:0;right:0;height:2px;background:var(--berry);z-index:2}
 

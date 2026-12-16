@@ -510,11 +510,46 @@ const SOURCE_NAMES = { notion: "Notion", calendar: "Google Calendar", gmail: "Gm
 
 function renderLifeStatus() {
   const life = state.life_context || { on: false };
+  if (life.stored === "supabase") {
+    // D2-151: the two pages are in Supabase and edited on this page.
+    const character = state.character_context || { chars: 0 };
+    $("#life-status").textContent = "Le tue due pagine sono qui sopra, salvate su Supabase.";
+    $("#page-life-status").textContent = life.error ? `Dani non riesce a leggerla: ${life.error}`
+      : life.chars ? `Dani la legge: ${life.chars} caratteri, entra in ogni risposta.` : "Ancora vuota: Dani non ha il tuo contesto.";
+    $("#page-character-status").textContent = character.error ? `Dani non riesce a leggerla: ${character.error}`
+      : character.chars ? `Dani la legge: ${character.chars} caratteri.` : "Ancora vuota: Dani usa il carattere di base.";
+    return;
+  }
   $("#life-status").textContent = !life.on
     ? "La pagina Notion \u201cDani \u2014 chi sono e come pianifico\u201d non \u00e8 collegata (manca NOTION_CONTEXT_PAGE_ID)."
     : life.error && !life.chars ? `La pagina Notion del contesto non si legge: ${life.error}`
     : `Il contesto principale \u00e8 la tua pagina Notion \u201cDani \u2014 chi sono e come pianifico\u201d (${life.chars} caratteri letti): correggila l\u00ec.`;
 }
+
+// --- D2-151: her two pages, in Supabase -------------------------------------------
+async function loadPages() {
+  let pages;
+  try { pages = await api("/api/pages"); } catch (failure) { $("#own-pages").hidden = true; return; }
+  $("#own-pages").hidden = false;
+  $("#page-life").value = pages.life;
+  $("#page-character").value = pages.character;
+}
+
+async function savePage(name) {
+  const note = $(`#page-${name}-note`);
+  note.textContent = "Salvo…";
+  try {
+    const saved = await api(`/api/pages/${name}`, { method: "PUT", json: { text: $(`#page-${name}`).value } });
+    note.textContent = `Salvata su Supabase e riletta da Dani (${saved.chars} caratteri).`;
+    await poll();
+  } catch (failure) {
+    note.textContent = "";
+    toast(`Non salvata: ${failure.message}`, { bad: true, ms: 7000 });
+  }
+}
+
+document.querySelectorAll("[data-page-save]").forEach((button) =>
+  button.addEventListener("click", () => savePage(button.dataset.pageSave)));
 
 function renderSources() {
   renderLifeStatus();
@@ -658,6 +693,7 @@ function route() {
   }
   if (page === "impostazioni") loadSettings().catch((failure) => toast(failure.message, { bad: true }));
   if (page === "impostazioni") loadBriefing().catch(() => {});
+  if (page === "impostazioni") loadPages();
   if (page === "calendario" && cal.view) { cal.scrolled = false; requestAnimationFrame(drawCalendar); }
   if (page === "competenze") loadCompetences().catch((failure) => toast(failure.message, { bad: true }));
   if (page === "consumi") loadUsage().catch((failure) => toast(failure.message, { bad: true }));

@@ -1,8 +1,8 @@
 """Giulia's life context (D2-058): who she is, her goals, projects and rules.
 
-It lives in a Notion page she owns ("Dani — chi sono e come pianifico"), not
-in the code: she can read and correct every sentence from her phone, Notion
-keeps the page history, and the Render disk (wiped on every restart) holds
+Since D2-151 it lives in Supabase (kv ``page:life``) and she edits it in the
+app's Settings; without Supabase it is still read from her Notion page ("Dani
+— chi sono e come pianifico"). The Render disk (wiped on every restart) holds
 nothing. Dani re-reads the page in the background loop and puts it, together
 with what she wrote in Settings, into the system prompt of every chat.
 """

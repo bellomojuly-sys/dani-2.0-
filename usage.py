@@ -6,8 +6,9 @@ through unchanged and adds the usage to a ``UsageLog``, so chat.py and
 dashboard.py do not change and cannot forget to count.
 
 The log keeps one total per (day, model, kind) — kind is what the call was
-for: "chat" or "priority". It is saved in a Notion database ("Dani — consumo
-token"), because the Render free disk is wiped on every restart: at start the
+for: "chat" or "priority". It is saved in Supabase (kv ``usage:...``, D2-151;
+before that, the Notion database "Dani — consumo token"), because the Render
+disk is wiped on every restart: at start the
 log reloads the recent rows, and ``flush`` writes only the totals that changed
 (one row per day, model and kind, created once and then updated).
 """

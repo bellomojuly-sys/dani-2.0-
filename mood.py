@@ -1,8 +1,8 @@
 """The mood diary (D2-064): how Giulia feels, day by day.
 
 Her answer to "come stai?" — an energy level from 1 to 5, the hours she
-slept and a sentence — is saved in the Notion database "Dani — diario"
-(one row per day). Today's entry goes into the chat prompt with her own rules
+slept and a sentence — is saved in Supabase (kv ``mood:<day>``, D2-151;
+before that, the Notion database "Dani — diario"), one entry per day. Today's entry goes into the chat prompt with her own rules
 (page "Dani — chi è Dani"): a low day is planned at the bare minimum with the
 big tasks moved to the strong hours, and a bad night lowers expectations.
 Nothing is ever guessed: no entry means Dani asks.
