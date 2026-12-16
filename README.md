@@ -59,6 +59,7 @@ A terminal program where one LLM chooses between three Python tools and returns 
 | 2026-12-15 | The daily motivational sentence is one of 100 fixed sentences in the code, chosen by the date, at the end of the morning message on Telegram (not WhatsApp, not written by the model) | Free, deterministic and testable; the morning message stays without the model; WhatsApp is paid or against its terms (`docs/DECISION-LOG-D2-132-motivation.md`) |
 | 2026-12-15 | The daily values of the "Oggi" page (sleep, energy, pages, supplements, each with the cycle phase) are saved in Supabase `measures`, not in Notion | A selector must save even when Notion does not answer (`docs/DECISION-LOG-D2-133-daily-values.md`) |
 | 2026-12-15 | The agent writes all the code, also the first two of a repeated kind | Her words: "non è un progetto universitario, devi farli tu"; Dani is a personal tool, the goal is a working assistant soon |
+| 2026-12-16 | With Supabase set, all of Dani's data is in Supabase (or Notion), none on Render's disk: the settings file is used only without Supabase | Her words: "tutti i dati devono stare su Supabase e non su Render"; the file next to the Supabase copy caused D2-148 (an old file, an overwrite from empty defaults). With the paid Render plan the server no longer sleeps, but the disk is still wiped at every deploy (D2-150) |
 
 ## How to run
 
@@ -76,8 +77,10 @@ python server.py --host 0.0.0.0   # reachable from the phone on the same Wi-Fi; 
 ```
 
 `server.py` keeps tasks and events in memory, re-reads them every 60 seconds
-and serves `web/`. My private settings (context, cycle, hidden events) are in
-`data/settings.json`, ignored by git; `data.example/` shows the shape.
+and serves `web/`. My private settings (context, cycle, hidden events) are kept in
+Supabase (kv `settings`, D2-150) when `SUPABASE_URL` is set, never on Render's disk;
+without Supabase (local runs) they are in `data/settings.json`, ignored by git;
+`data.example/` shows the shape.
 `OPENAI_API_KEY` is optional and switches voice input to Whisper.
 `GOOGLE_SERVICE_ACCOUNT_FILE` is optional too: with it the calendars shared with
 the service account are read and written through the Calendar API
