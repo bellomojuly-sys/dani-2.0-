@@ -599,7 +599,11 @@ async function saveSettings() {
 }
 
 async function cycleStarted() {
-  try { await api("/api/cycle/started", { method: "POST" }); await poll(); await loadSettings(); toast("Segnato: iniziato oggi."); }
+  try {
+    await api("/api/cycle/started", { method: "POST" }); await poll(); await loadSettings();
+    toast("Segnato: iniziato oggi, e aggiunto allo storico.");
+    loadHistory();  // web/health.js (D2-147): drawn again when the Salute page is open
+  }
   catch (failure) { toast(failure.message, { bad: true }); }
 }
 

@@ -21,11 +21,12 @@ const one = (n) => String(Math.round(n * 10) / 10).replace(".", ",");
 async function loadHealth(part) {
   const { sections } = await api("/api/health");
   $("#health-sections").replaceChildren(...sections.map((section) => h("article",
-    { class: "glass deep " + (section.key === "energia" ? "span12" : "span6") + (LIVE_CARDS[section.key] && section.key !== "ciclo" ? " tile" : ""), id: "salute-" + section.key },
+    { class: "glass deep " + (["energia", "ciclo"].includes(section.key) ? "span12" : "span6") + (LIVE_CARDS[section.key] && section.key !== "ciclo" ? " tile" : ""), id: "salute-" + section.key },
     h("h2", {}, section.title),
     ...(LIVE_CARDS[section.key] ? [h("div", { "data-card": LIVE_CARDS[section.key], class: "live" })]
       : CHARTS[section.key] ? [] : [h("p", { class: "placeholder" }, section.placeholder)]),  // never an invented number
-    ...(CHARTS[section.key] ? [h("div", { class: "chart-box", id: "chart-" + section.key })] : []))));
+    ...(CHARTS[section.key] ? [h("div", { class: "chart-box", id: "chart-" + section.key })] : []),
+    ...(section.key === "ciclo" ? [h("div", { class: "chart-box", id: "cycle-history" })] : []))));
   if (state) renderHome();  // fills the cycle box
   renderSupplements();
   renderSleep();
@@ -33,7 +34,7 @@ async function loadHealth(part) {
   drawLegend();
   const target = part && document.getElementById("salute-" + part);
   if (target) target.scrollIntoView({ block: "start" });
-  await loadSeries();
+  await Promise.all([loadSeries(), loadHistory()]);
 }
 
 async function loadSeries() {
@@ -210,4 +211,94 @@ function drawTable() {
   box.replaceChildren(h("details", {}, h("summary", {}, "Tabella dei giorni"),
     usageTable(["Giorno", "Fase", "Sonno (h)", "Energia", "Pagine", "Integratori"],
       rows.map((d) => [dateIt(d.day), d.phase || "—", dash(d.sleep), dash(d.energy), dash(d.pages), dash(d.supplements)]))));
+}
+
+// --- the history of her cycles (D2-147) -------------------------------------------
+// Her 15 Dec, for her gynaecologist: expected start, real start, days late, length,
+// the averages and a chart. Kept in Supabase, so she types each date once.
+
+async function loadHistory() {
+  const box = document.getElementById("cycle-history");
+  if (!box) return;
+  try { drawHistory(box, await api("/api/cycle/history")); }
+  catch (failure) { box.replaceChildren(note(`Storico dei cicli non disponibile: ${failure.message}`, "bad")); }
+}
+
+const days = (n) => (n == null ? "—" : `${one(n)} ${n === 1 ? "giorno" : "giorni"}`);
+
+function drawHistory(box, history) {
+  const { cycles, averages } = history;
+  const kids = [h("h3", { class: "sub-title" }, "Storico dei cicli")];
+  if (!cycles.length) {
+    kids.push(h("p", { class: "placeholder" },
+      "Ancora nessun ciclo nello storico: premi «È iniziato oggi» quando inizia, o aggiungi qui sotto i cicli passati."));
+  } else {
+    kids.push(h("div", { class: "stats" },
+      stat(days(averages.length), `durata media del ciclo (${averages.finished} ${averages.finished === 1 ? "ciclo completo" : "cicli completi"})`),
+      stat(days(averages.period_days), "durata media delle mestruazioni"),
+      stat(days(averages.late_days), "ritardo medio sulla data prevista")));
+    kids.push(cycleBars(cycles));
+    kids.push(h("div", { class: "table-scroll" }, historyTable(cycles)));  // 7 columns: scrolls on a phone
+  }
+  kids.push(pastCycleForm());
+  box.replaceChildren(...kids);
+}
+
+function cycleBars(cycles) {
+  // One bar per finished cycle, its length in days; one series, so no legend.
+  const done = cycles.filter((c) => c.length != null);
+  if (!done.length) return h("p", { class: "sub" }, "La durata di un ciclo si vede quando inizia il successivo.");
+  const top = Math.max(35, ...done.map((c) => c.length));
+  return h("div", {}, h("div", { class: "usage-chart health-chart cycle-chart" }, ...done.map((c, n) => {
+    const edge = n < done.length / 4 ? " start" : n > (done.length * 3) / 4 ? " end" : "";
+    const text = `dal ${dateIt(c.start)}: ${c.length} giorni` + (c.late_days ? ` · ${c.late_days} giorni di ritardo` : "");
+    const bar = h("div", { class: "bar" + edge, tabindex: "0", style: `height:${(c.length / top) * 100}%` },
+      h("span", { class: "tip" }, text));  // the number is in the tip and in the table: not on every bar
+    bar.setAttribute("aria-label", text);
+    return bar;
+  })), h("div", { class: "usage-axis" }, h("span", {}, dateIt(done[0].start)), h("span", {}, dateIt(done[done.length - 1].start))));
+}
+
+function historyTable(cycles) {
+  const rows = [...cycles].reverse();  // the newest first
+  const last = cycles[cycles.length - 1];
+  return h("table", { class: "usage-table history" },
+    h("thead", {}, h("tr", {}, ["Inizio previsto", "Inizio reale", "Ritardo", "Fine", "Ciclo", "Mestruazioni", ""].map((c) => h("th", {}, c)))),
+    h("tbody", {}, rows.map((c) => h("tr", {},
+      h("td", {}, c.expected ? dateIt(c.expected) : "—"),
+      h("td", {}, dateIt(c.start)),
+      h("td", {}, c.late_days == null ? "—" : c.late_days > 0 ? `+${c.late_days}` : String(c.late_days)),
+      h("td", {}, c.end ? dateIt(c.end)
+        : c === last ? h("button", { class: "btn ghost small", onclick: () => cycleEnded(c.start) }, "Finito oggi") : "—"),
+      h("td", {}, c.length == null ? "in corso" : `${c.length} g`),
+      h("td", {}, c.period_days == null ? "—" : `${c.period_days} g`),
+      h("td", {}, h("button", { class: "icon-x", title: "Togli questo ciclo", "aria-label": `Togli il ciclo del ${dateIt(c.start)}`,
+        onclick: () => removeCycle(c.start) }, "×"))))));
+}
+
+function pastCycleForm() {
+  const start = h("input", { type: "date", "aria-label": "Inizio" });
+  const end = h("input", { type: "date", "aria-label": "Fine (se la sai)" });
+  const add = async () => {
+    if (!start.value) { toast("Serve almeno la data di inizio.", { bad: true }); return; }
+    try {
+      await api("/api/cycle/history", { method: "POST", json: { start: start.value, end: end.value || null } });
+      toast("Ciclo aggiunto allo storico.");
+      loadHistory();
+    } catch (failure) { toast(`Non aggiunto: ${failure.message}`, { bad: true }); }
+  };
+  return h("div", { class: "past-cycle" }, h("b", {}, "Aggiungi un ciclo passato"),
+    h("label", {}, "Inizio", start), h("label", {}, "Fine (se la sai)", end),
+    h("button", { class: "btn ghost", onclick: add }, "Aggiungi"));
+}
+
+async function cycleEnded(start) {
+  try { await api(`/api/cycle/history/${start}/end`, { method: "PUT", json: {} }); toast("Segnato: finito oggi."); loadHistory(); }
+  catch (failure) { toast(`Non salvato: ${failure.message}`, { bad: true }); }
+}
+
+async function removeCycle(start) {
+  if (!confirm(`Tolgo dallo storico il ciclo iniziato il ${dateIt(start)}?`)) return;
+  try { await api(`/api/cycle/history/${start}`, { method: "DELETE" }); loadHistory(); }
+  catch (failure) { toast(`Non tolto: ${failure.message}`, { bad: true }); }
 }

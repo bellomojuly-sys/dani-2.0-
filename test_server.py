@@ -1784,6 +1784,45 @@ def test_the_supabase_copy_wins_over_an_old_file_and_saves_say_where(tmp_path):
     assert restarted.get("/api/settings").json()["cycle"] == newer
 
 
+def test_a_confirmed_start_goes_into_the_cycle_history_with_the_expected_date(tmp_path):
+    # D2-147: "È iniziato oggi" and a confirmed date in Settings each add one cycle, kept in kv.
+    rig, memory = Rig(tmp_path), FakeMemory()
+    http = TestClient(create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None, memory=memory))
+    expected = {"start": "2026-11-08", "cycle_length": 28, "period_length": 5, "confirmed": False}
+    http.put("/api/settings", json={"context": "", "cycle": expected, "tickable_calendars": []})
+    assert http.get("/api/cycle/history").json()["cycles"] == []  # only expected: not a real start yet
+    http.post("/api/cycle/started")  # 10 Nov, two days after the expected 8 Nov
+    http.post("/api/cycle/started")  # tapped twice: still one
+    cycles = http.get("/api/cycle/history").json()["cycles"]
+    assert [(c["start"], c["expected"], c["late_days"]) for c in cycles] == [("2026-11-10", "2026-11-08", 2)]
+    settings = http.get("/api/settings").json()
+    http.put("/api/settings", json={"context": "altro", "cycle": settings["cycle"], "tickable_calendars": []})
+    assert len(http.get("/api/cycle/history").json()["cycles"]) == 1  # saving something else adds nothing
+    restarted = TestClient(create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None, memory=memory))
+    assert restarted.get("/api/cycle/history").json()["cycles"][0]["start"] == "2026-11-10"
+
+
+def test_past_cycles_typed_by_hand_their_end_and_a_mistake_removed(rig):
+    assert rig.http.post("/api/cycle/history", json={"start": "2026-10-12", "end": "2026-10-16"}).status_code == 200
+    rig.http.post("/api/cycle/history", json={"start": "2026-11-10"})
+    table = rig.http.put("/api/cycle/history/2026-11-10/end", json={}).json()  # "Finito oggi"
+    assert [(c["start"], c["end"], c["length"]) for c in table["cycles"]] == [
+        ("2026-10-12", "2026-10-16", 29), ("2026-11-10", "2026-11-10", None)]
+    assert table["averages"]["length"] == 29
+    assert rig.http.post("/api/cycle/history", json={"start": "2026-11-20", "end": "2026-11-01"}).status_code == 422
+    assert rig.http.put("/api/cycle/history/2026-01-01/end", json={"end": "2026-01-04"}).status_code == 404
+    assert rig.http.delete("/api/cycle/history/2026-10-12").status_code == 200
+    assert len(rig.http.get("/api/cycle/history").json()["cycles"]) == 1
+
+
+def test_a_failed_history_write_is_told(tmp_path):
+    rig, memory = Rig(tmp_path), SlowMemory(down=False)
+    http = TestClient(create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None, memory=memory))
+    memory.fail_put = True
+    answer = http.post("/api/cycle/history", json={"start": "2026-10-12"})
+    assert answer.status_code == 502 and "storico" in answer.json()["detail"]
+
+
 def test_a_broken_copy_in_the_memory_store_never_stops_dani(tmp_path):
     rig, memory = Rig(tmp_path), FakeMemory()
     memory.kv["settings"] = "not json"

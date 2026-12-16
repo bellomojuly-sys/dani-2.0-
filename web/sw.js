@@ -6,7 +6,7 @@
 // background. When a file changed (a deploy), the page is told and offers
 // "Ricarica", so an old version never stays around for long.
 
-const CACHE = "dani-shell-v6";  // v6: where the settings are kept; v5: the Salute charts (health.js, D2-139); v4: goal of the month, Salute cards, 3 priorities; v3: the sleep slider (D2-134); v2: icons.js (D2-137)
+const CACHE = "dani-shell-v7";  // v7: the cycle history (D2-147); v6: where the settings are kept; v5: the Salute charts (health.js, D2-139); v4: goal of the month, Salute cards, 3 priorities; v3: the sleep slider (D2-134); v2: icons.js (D2-137)
 const SHELL = ["/", "/app.css", "/app.js", "/icons.js", "/calendar.js", "/health.js", "/icon.svg", "/manifest.json"];
 const FONTS = ["https://fonts.googleapis.com", "https://fonts.gstatic.com"];
 

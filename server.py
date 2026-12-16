@@ -81,6 +81,8 @@ from types import SimpleNamespace
 from forecast import describe as describe_forecast
 from actual_time import parse_minutes, say_minutes
 from cycle import CycleSettings, estimate_phase
+from cycle_history import CycleHistory, expected_start
+from cycle_history import describe as describe_history
 from health import health_sections
 from health_series import build_series, period_range
 from goals import month_goal
@@ -563,6 +565,7 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
             hidden_events=current.hidden_events,
         )
         save_settings(updated)
+        record_start(current.cycle, updated.cycle)
         # Her context must act now, not at the next background refresh: re-ask
         # the priority with the new context (update_priority already skips the
         # LLM call when nothing changed). The plan follows by itself, because
@@ -583,7 +586,57 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
         lengths = current.cycle.model_dump(exclude={"start", "confirmed"}) if current.cycle else {}
         cycle = CycleSettings(start=live.clock().date(), confirmed=True, **lengths)
         save_settings(current.model_copy(update={"cycle": cycle}))
+        record_start(current.cycle, cycle)
         return cycle.model_dump(mode="json")
+
+    cycle_history = CycleHistory(memory)  # D2-147: every confirmed start, in kv (Supabase)
+
+    def record_start(before, after):
+        """D2-147: a newly confirmed start goes into the history with the date Dani expected."""
+        if after is None or not after.confirmed:
+            return
+        if before is not None and before.confirmed and before.start == after.start:
+            return  # the same confirmed start saved again (she changed something else)
+        try:
+            cycle_history.started(after.start, expected_start(before, after.start))
+        except (RuntimeError, ValueError) as failure:
+            raise HTTPException(status_code=502, detail=f"ciclo salvato, ma lo storico no: {failure}")
+
+    def history_call(action):
+        try:
+            return action()
+        except KeyError as missing:
+            raise HTTPException(status_code=404, detail=f"nessun ciclo iniziato il {missing.args[0]}")
+        except ValueError as problem:
+            raise HTTPException(status_code=422, detail=str(problem).splitlines()[0])
+        except RuntimeError as failure:  # Supabase: said, never hidden
+            raise HTTPException(status_code=502, detail=f"storico non letto o non salvato: {failure}")
+
+    def iso_day(text):
+        try:
+            return date.fromisoformat(text)
+        except ValueError:
+            raise HTTPException(status_code=422, detail="serve una data AAAA-MM-GG") from None
+
+    @api.get("/cycle/history")
+    def get_cycle_history():
+        """D2-147: her cycles (expected start, real start, days late, length) and the averages."""
+        return history_call(lambda: describe_history(cycle_history.entries()))
+
+    @api.post("/cycle/history")
+    def post_cycle_history(body: dict):
+        """A past cycle typed by hand: {"start", "end"?}."""
+        return history_call(lambda: cycle_history.add(str(body.get("start") or ""), body.get("end") or None))
+
+    @api.put("/cycle/history/{start}/end")
+    def put_cycle_end(start: str, body: dict):
+        """The last day of a period: {"end"}; "Finito oggi" sends today."""
+        end = iso_day(str(body.get("end") or live.clock().date().isoformat()))
+        return history_call(lambda: cycle_history.ended(iso_day(start), end))
+
+    @api.delete("/cycle/history/{start}")
+    def delete_cycle(start: str):
+        return history_call(lambda: cycle_history.remove(iso_day(start)))
 
     @api.post("/chat")
     def post_chat(body: ChatBody):

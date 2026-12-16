@@ -354,3 +354,17 @@ padding:7px 13px;font:600 13px var(--font-sans);color:var(--ink-2);cursor:pointe
 #health-table:empty{display:none}
 #health-table summary{cursor:pointer;font-weight:700;color:var(--berry-deep)}
 #health-table table{margin-top:12px}
+
+/* the cycle history (D2-147) */
+.sub-title{margin:18px 0 0;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--berry-deep)}
+.stats{display:flex;flex-wrap:wrap;gap:12px 32px}
+.cycle-chart .bar{background:var(--berry);max-width:48px}
+.usage-table.history td,.usage-table.history th{text-align:left}
+.icon-x{border:none;background:none;color:var(--ink-3);font-size:18px;cursor:pointer;padding:0 6px}
+.icon-x:hover,.icon-x:focus-visible{color:var(--berry-deep)}
+.past-cycle{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 14px;padding-top:6px;border-top:1px solid rgba(43,26,36,.08)}
+.past-cycle b{width:100%;font-size:13px;color:var(--ink-2)}
+.past-cycle label{margin:0}
+.past-cycle input[type=date]{width:auto}
+@media (max-width:760px){.usage-table.history{font-size:12px}.usage-table.history td,.usage-table.history th{padding:6px 2px}}
+.table-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}.table-scroll table{min-width:560px}
