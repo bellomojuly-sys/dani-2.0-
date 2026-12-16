@@ -2,9 +2,9 @@
 
 On Sunday Dani asks "su cosa ti vuoi concentrare questa settimana?" for the
 week that starts the next day; on another day, if the current week has no
-focus yet, it asks for the current week. Her answer is saved in the Notion
-database "Dani — focus della settimana" (one row per week, keyed by its
-Monday), because the Render disk is wiped on every restart. The focus of
+focus yet, it asks for the current week. Her answer is saved in Supabase (kv
+``focus:<monday>``, D2-151; before that, the Notion database "Dani — focus
+della settimana"), because the Render disk is wiped on every restart. The focus of
 this week and of the next one go into the chat prompt, so planning starts
 from it.
 

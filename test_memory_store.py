@@ -110,3 +110,11 @@ def test_text_that_is_not_json_in_kv_is_a_clear_error():
     memory = Memory("https://x", "K", FakeHTTP([[{"value": "tok"}]]))
     with pytest.raises(ValueError, match="does not hold JSON"):
         read_json(memory, "fitbit_refresh_token")
+
+
+def test_get_prefix_asks_for_the_keys_that_start_with_it():
+    # D2-151: the diary, the focus and the token usage are read by key prefix.
+    http = FakeHTTP([[{"key": "mood:2026-12-16", "value": "{}"}]])
+    memory = Memory("https://x", "K", http)
+    assert memory.get_prefix("mood:") == {"mood:2026-12-16": "{}"}
+    assert "key=like.mood%3A%2A" in http.calls[0][1] and http.calls[0][0] == "GET"
