@@ -1,4 +1,4 @@
-"""D2-151: the two tools of the MCP server as plain functions, offline.
+"""D2-152: the two tools of the MCP server as plain functions, offline.
 
 Fake sources stand in for Notion and the calendars; no test touches the network.
 """

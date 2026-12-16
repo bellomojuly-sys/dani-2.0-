@@ -1,4 +1,4 @@
-"""D2-151: the MCP server, through the MCP protocol and over HTTP with OAuth.
+"""D2-152: the MCP server, through the MCP protocol and over HTTP with OAuth.
 
 Everything runs in this process with fake sources: no network, no real Notion.
 """

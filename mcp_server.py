@@ -1,4 +1,4 @@
-"""D2-151: Dani as a remote MCP server (Streamable HTTP), for a custom
+"""D2-152: Dani as a remote MCP server (Streamable HTTP), for a custom
 connector in Claude and the iPhone widget.
 
 What is here:

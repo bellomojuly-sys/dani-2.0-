@@ -58,6 +58,21 @@ def expected_start(old, day):
     return old.start + timedelta(days=cycles * old.cycle_length)
 
 
+# The limits of cycle.CycleSettings: an average outside them is not used.
+CYCLE_LIMITS, PERIOD_LIMITS = (20, 45), (2, 10)
+
+
+def lengths_from(averages):
+    """Her 16 Dec: the averages of the history become her cycle settings.
+    {"cycle_length"?, "period_length"?}, rounded half up; a missing or impossible average is left out."""
+    found = {}
+    for field, name, (low, high) in (("length", "cycle_length", CYCLE_LIMITS), ("period_days", "period_length", PERIOD_LIMITS)):
+        value = averages.get(field)
+        if value is not None and low <= int(value + 0.5) <= high:
+            found[name] = int(value + 0.5)
+    return found
+
+
 def _first_error(problem):
     return problem.errors()[0]["msg"].removeprefix("Value error, ")
 

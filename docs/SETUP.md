@@ -104,8 +104,9 @@ Dettagli in `docs/TWILIO.md`.
 - [ ] Segui `docs/WAKE-SHORTCUT.md`: con Twilio attivo un posticipo fa partire subito la chiamata.
 
 ## 11. Notion (10 min) · app Notion
-- [ ] Rileggi e correggi le righe **"da confermare"** in "Dani — chi sono e come
-      pianifico" e "Dani — chi è Dani".
+- [ ] Dal 16 dicembre (D2-151) "Chi sono e come pianifico" e "Chi è Dani" stanno su
+      Supabase: si correggono nell'app, **Impostazioni**, non più in Notion. Al primo
+      avvio Dani copia una volta il testo di Notion; dopo, le modifiche in Notion non contano.
 - [ ] Su Render, se mancano: `NOTION_CONTEXT_PAGE_ID`, `NOTION_PERSONA_PAGE_ID`,
       `NOTION_FOCUS_DB_ID`, `NOTION_MOOD_DB_ID`, `NOTION_USAGE_DB_ID`,
       `NOTION_PROJECTS_DB_ID`, `NOTION_PAGES` (gli ID te li posso preparare io).

@@ -1,5 +1,5 @@
 # [DL] Where does Dani's MCP server run, and how does only Giulia get in?
-Date: 2026-12-16 · Microphase: D2-151 · Study objective: D-F (tools and safe writes)
+Date: 2026-12-16 · Microphase: D2-152 · Study objective: D-F (tools and safe writes)
 
 **Context.** She wants a remote MCP server (Streamable HTTP) to add in Claude as the custom connector "Dani", so that an iPhone widget shows her day as tasks. Her request named Cloudflare Workers "if it is compatible with the current architecture", OAuth allowed only to her, no secret in the code, a source that does not answer must be an error, answers under 256 KB and 15 seconds.
 

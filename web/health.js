@@ -282,8 +282,8 @@ function pastCycleForm() {
   const add = async () => {
     if (!start.value) { toast("Serve almeno la data di inizio.", { bad: true }); return; }
     try {
-      await api("/api/cycle/history", { method: "POST", json: { start: start.value, end: end.value || null } });
-      toast("Ciclo aggiunto allo storico.");
+      const table = await api("/api/cycle/history", { method: "POST", json: { start: start.value, end: end.value || null } });
+      toast("Ciclo aggiunto allo storico." + lengthsNote(table));
       loadHistory();
     } catch (failure) { toast(`Non aggiunto: ${failure.message}`, { bad: true }); }
   };
@@ -293,7 +293,10 @@ function pastCycleForm() {
 }
 
 async function cycleEnded(start) {
-  try { await api(`/api/cycle/history/${start}/end`, { method: "PUT", json: {} }); toast("Segnato: finito oggi."); loadHistory(); }
+  try {
+    const table = await api(`/api/cycle/history/${start}/end`, { method: "PUT", json: {} });
+    toast("Segnato: finito oggi." + lengthsNote(table)); loadHistory();
+  }
   catch (failure) { toast(`Non salvato: ${failure.message}`, { bad: true }); }
 }
 
@@ -301,4 +304,11 @@ async function removeCycle(start) {
   if (!confirm(`Tolgo dallo storico il ciclo iniziato il ${dateIt(start)}?`)) return;
   try { await api(`/api/cycle/history/${start}`, { method: "DELETE" }); loadHistory(); }
   catch (failure) { toast(`Non tolto: ${failure.message}`, { bad: true }); }
+}
+
+function lengthsNote(table) {
+  // Her 16 Dec: the averages go into Settings by themselves; she is told when they do.
+  const found = table.settings_lengths || {};
+  const parts = [found.cycle_length && `ciclo ${found.cycle_length} giorni`, found.period_length && `flusso ${found.period_length} giorni`].filter(Boolean);
+  return parts.length ? ` Impostazioni: ${parts.join(", ")}.` : "";
 }

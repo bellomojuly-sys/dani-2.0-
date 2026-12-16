@@ -104,6 +104,11 @@ class Memory:
         self.http("POST", f"{self.base}/kv?on_conflict=key", {**self.headers, "Prefer": "resolution=merge-duplicates"},
                   [{"key": key, "value": value}])
 
+    def get_prefix(self, prefix):
+        """D2-151: every kv entry whose key starts with ``prefix``, as {key: value}."""
+        rows = self._select("kv", select="key,value", key=f"like.{prefix}*", order="key.asc")
+        return {row["key"]: row["value"] for row in rows}
+
 
 def read_json(memory, key):
     """A list or dict kept in kv. The kv column is text (docs/memory.sql), so Supabase

@@ -60,7 +60,8 @@ A terminal program where one LLM chooses between three Python tools and returns 
 | 2026-12-15 | The daily values of the "Oggi" page (sleep, energy, pages, supplements, each with the cycle phase) are saved in Supabase `measures`, not in Notion | A selector must save even when Notion does not answer (`docs/DECISION-LOG-D2-133-daily-values.md`) |
 | 2026-12-15 | The agent writes all the code, also the first two of a repeated kind | Her words: "non è un progetto universitario, devi farli tu"; Dani is a personal tool, the goal is a working assistant soon |
 | 2026-12-16 | With Supabase set, all of Dani's data is in Supabase (or Notion), none on Render's disk: the settings file is used only without Supabase | Her words: "tutti i dati devono stare su Supabase e non su Render"; the file next to the Supabase copy caused D2-148 (an old file, an overwrite from empty defaults). With the paid Render plan the server no longer sleeps, but the disk is still wiped at every deploy (D2-150) |
-| 2026-12-16 | The MCP server lives in the Python server on Render (`/mcp`), not on Cloudflare Workers; its OAuth is a passphrase whose hash only is on Render; ticking a task from the widget writes at once | One back-end and one set of secrets; Cloudflare would mean rewriting the Notion, iCal and Google reads in JavaScript or proxying to Render (`docs/DECISION-LOG-D2-151-mcp-server.md`) |
+| 2026-12-16 | Her two pages ("Chi sono e come pianifico", "Chi è Dani"), the mood diary, the week's focus and the token usage are in Supabase, not Notion; she edits the pages in Settings. Tasks, projects, the books archive and the parked ideas stay in Notion | Her words: "devo essere sicura che venga letto" and "Supabase è più sicuro… sono più tranquilla". Supabase holds only Dani's data (EU, row-level security, only the server key); the Notion key reads all she shares. Cost: no page history and no downloadable backup on the free Supabase plan (D2-151) |
+| 2026-12-16 | The MCP server lives in the Python server on Render (`/mcp`), not on Cloudflare Workers; its OAuth is a passphrase whose hash only is on Render; ticking a task from the widget writes at once | One back-end and one set of secrets; Cloudflare would mean rewriting the Notion, iCal and Google reads in JavaScript or proxying to Render (`docs/DECISION-LOG-D2-152-mcp-server.md`) |
 
 ## How to run
 
@@ -194,7 +195,7 @@ Full roadmap with every microphase: [`docs/ROADMAP.md`](docs/ROADMAP.md). Study 
 | D2-145 | Steps, by hand until Fitbit | ⬜ |
 | D2-146 | The evening period message on Telegram until "È partito" | ⬜ |
 | D2-147 | Cycle history with averages and a chart, for her gynaecologist | ⬜ |
-| D2-151 | Remote MCP server "Dani" for Claude and the iPhone widget: `get_today`, `complete_task`, OAuth only for her | 🟡 16 Dec — built, her check from Claude pending |
+| D2-152 | Remote MCP server "Dani" for Claude and the iPhone widget: `get_today`, `complete_task`, OAuth only for her | 🟡 16 Dec — built, her check from Claude pending |
 | D2-072 | Calendar page like Google Calendar: day / 3 days / week / month, any week, drag to move (preview → yes), event card | Built 🟡 26 Nov |
 | D2-054 | Whisper live; phone audio sent as `.m4a` | Done 23 Nov |
 | D2-038 | Online on Render | After the demo (secrets on Render) |

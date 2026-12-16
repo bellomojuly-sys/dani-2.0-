@@ -1,4 +1,4 @@
-"""D2-151: her day as a short list, for the MCP server and the iPhone widget.
+"""D2-152: her day as a short list, for the MCP server and the iPhone widget.
 
 Two plain functions, tested without the network, that ``mcp_server.py``
 exposes as tools:

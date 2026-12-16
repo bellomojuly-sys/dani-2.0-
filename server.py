@@ -81,7 +81,8 @@ from types import SimpleNamespace
 from forecast import describe as describe_forecast
 from actual_time import parse_minutes, say_minutes
 from cycle import CycleSettings, estimate_phase
-from cycle_history import CycleHistory, expected_start
+from cycle_history import CycleHistory, expected_start, lengths_from
+import period_check
 from cycle_history import describe as describe_history
 from health import health_sections
 from health_series import build_series, period_range
@@ -107,6 +108,7 @@ SUNDAY_PLAN_HOUR = 18  # D2-128: Sunday evening, next week's plan on Telegram
 ASKED_TIME_KEY = "asked_time:"  # D2-129: + task id → {"title", "minutes"} in the memory store
 SUNDAY_PLAN_KEY = "sunday_plan_sent"  # the last Sunday it went out, in the memory store
 SETTINGS_KEY = "settings"  # her 15 Dec: the settings (cycle first) kept in the memory store, Render wipes the disk
+PERIOD_ASKED_KEY = "period_asked"  # D2-146: the last evening Dani asked "ti è arrivato il ciclo?"
 BRIEFING_KEY = "briefing_sent"  # D2-089: the last day the briefing went out, in the memory store
 
 REFRESH_SECONDS = 60
@@ -138,6 +140,10 @@ MAX_CALENDAR_DAYS = 42  # the month view: six weeks
 
 class RefreshBody(BaseModel):
     source: Literal["all", "notion", "calendar", "gmail"] = "all"
+
+
+class PageBody(BaseModel):
+    text: str
 
 
 class SettingsBody(BaseModel):
@@ -212,7 +218,7 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
                week_focus=None, send_note=None, character=None, mood_log=None, telegram=None,
                caller=None, memory=None, mail=None, fitbit=None, set_status=None,
                competences_path=None, set_actual_time=None, park_idea=None, mail_summary=None,
-               reading=None):
+               reading=None, own_pages=None):
     """Build the app. mark_done(task_id) performs the Notion write;
     set_status(task_id, status) puts a task back (D2-079: with it, the chat may
     mark tasks Done from her words, and "Annulla" undoes it);
@@ -247,7 +253,9 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
     the repository. set_actual_time(task_id, minutes) writes how long a task
     really took in Notion (D2-121), or is None: then nothing is asked.
     mail_summary (D2-140) is a mail_summary.MailSummary, or None.
-    reading (D2-136) is a books.Reading: today's pages and the current book."""
+    reading (D2-136) is a books.Reading: today's pages and the current book.
+    own_pages (D2-151) is f(name, text) -> text that saves "life" or "character"
+    in Supabase, or None while the two pages are still read from Notion."""
     proposals = {}  # id -> Proposal waiting for her Confirm; lost at restart on purpose
     if mood_log is not None:
         # D2-126: "sono stanca" (energy 1–2 in her diary) makes that day a light day for the planner.
@@ -447,7 +455,11 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
         # Which code is live: Render sets RENDER_GIT_COMMIT; locally it is empty.
         state["version"] = os.environ.get("RENDER_GIT_COMMIT", "")[:7] or "locale"
         state["life_context"] = {"on": life is not None, "chars": len(life.current()) if life else 0,
-                                 "error": life.error if life else None}
+                                 "error": life.error if life else None,
+                                 "stored": "supabase" if own_pages is not None else "notion"}
+        state["character_context"] = {"on": character is not None,
+                                      "chars": len(character.current()) if character else 0,
+                                      "error": character.error if character else None}
         state["calendar_write"] = {
             "delete": delete_event is not None,
             "move": move_event is not None,
@@ -562,6 +574,29 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
         save_settings(unhide_event(settings(), body.key))
         return {"ok": True}
 
+    # --- D2-151: her two pages, kept in Supabase and edited here ---------------------
+    @api.get("/pages")
+    def get_pages():
+        if own_pages is None:
+            raise HTTPException(status_code=404, detail="Le pagine sono ancora su Notion (manca Supabase)")
+        return {"life": life.current() if life else "", "character": character.current() if character else ""}
+
+    @api.put("/pages/{name}")
+    def put_page(name: str, body: PageBody):
+        if own_pages is None:
+            raise HTTPException(status_code=404, detail="Le pagine sono ancora su Notion (manca Supabase)")
+        page = {"life": life, "character": character}.get(name)
+        try:
+            text = own_pages(name, body.text)
+        except ValueError as problem:
+            raise HTTPException(status_code=422, detail=str(problem))
+        except RuntimeError as failure:
+            raise HTTPException(status_code=502, detail=f"non salvato su Supabase: {failure}")
+        # Read back from Supabase, so "salvato" means Dani really reads it.
+        if page is None or not page.refresh() or page.current() != text:
+            raise HTTPException(status_code=502, detail="salvato, ma la rilettura da Supabase non torna: riprova")
+        return {"name": name, "chars": len(text), "stored": "supabase"}
+
     @api.get("/settings")
     def get_settings():
         return settings().model_dump(mode="json")
@@ -578,6 +613,7 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
         })
         save_settings(updated)
         record_start(current.cycle, updated.cycle)
+        updated = settings()  # D2-147: a new start may have brought the history's averages in
         # Her context must act now, not at the next background refresh: re-ask
         # the priority with the new context (update_priority already skips the
         # LLM call when nothing changed). The plan follows by itself, because
@@ -610,9 +646,21 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
         if before is not None and before.confirmed and before.start == after.start:
             return  # the same confirmed start saved again (she changed something else)
         try:
-            cycle_history.started(after.start, expected_start(before, after.start))
+            table = cycle_history.started(after.start, expected_start(before, after.start))
         except (RuntimeError, ValueError) as failure:
             raise HTTPException(status_code=502, detail=f"ciclo salvato, ma lo storico no: {failure}")
+        sync_lengths(table)
+
+    def sync_lengths(table):
+        """Her 16 Dec: the history's averages become the cycle and period lengths in Settings,
+        so the phases and the expected day follow her real cycles. Nothing without a cycle set."""
+        found = lengths_from(table["averages"])
+        current = settings()
+        if found and current.cycle is not None:
+            cycle = current.cycle.model_copy(update=found)
+            if cycle != current.cycle:
+                save_settings(current.model_copy(update={"cycle": cycle}))
+        return {**table, "settings_lengths": found}
 
     def history_call(action):
         try:
@@ -638,17 +686,17 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
     @api.post("/cycle/history")
     def post_cycle_history(body: dict):
         """A past cycle typed by hand: {"start", "end"?}."""
-        return history_call(lambda: cycle_history.add(str(body.get("start") or ""), body.get("end") or None))
+        return sync_lengths(history_call(lambda: cycle_history.add(str(body.get("start") or ""), body.get("end") or None)))
 
     @api.put("/cycle/history/{start}/end")
     def put_cycle_end(start: str, body: dict):
         """The last day of a period: {"end"}; "Finito oggi" sends today."""
         end = iso_day(str(body.get("end") or live.clock().date().isoformat()))
-        return history_call(lambda: cycle_history.ended(iso_day(start), end))
+        return sync_lengths(history_call(lambda: cycle_history.ended(iso_day(start), end)))
 
     @api.delete("/cycle/history/{start}")
     def delete_cycle(start: str):
-        return history_call(lambda: cycle_history.remove(iso_day(start)))
+        return sync_lengths(history_call(lambda: cycle_history.remove(iso_day(start))))
 
     @api.post("/chat")
     def post_chat(body: ChatBody):
@@ -1694,6 +1742,19 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
                 text = "Questo bottone non c'è più: usa Fatto o Non fatto."
             telegram["answer"](update["callback_id"], text)
             return {"ok": True}
+        if update["kind"] == "button" and update["data"] in (period_check.STARTED, period_check.NOT_YET):
+            # D2-146: her answer to "ti è arrivato il ciclo?".
+            if update["data"] == period_check.STARTED:
+                try:
+                    post_cycle_started()
+                    text = "Segnato: è iniziato oggi. Ricalcolo le fasi e lo metto nello storico."
+                except HTTPException as failure:
+                    text = f"Non segnato: {failure.detail}"
+            else:
+                text = "Ok, te lo richiedo domani sera."
+            telegram["answer"](update["callback_id"], text)
+            tell(text)
+            return {"ok": True}
         if update["kind"] == "button" and update["data"].startswith("t:"):
             # D2-121: a time button under "quanto ci hai messo?".
             _, task_id, minutes = (update["data"].split(":") + ["", ""])[:3]
@@ -1824,6 +1885,8 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
                 tell(text)
             except RuntimeError:
                 pass
+        if any(message["kind"] == "evening" for message in planned):
+            ask_period(now)
         if now.weekday() == 6 and any(message["kind"] == "evening" for message in planned):
             # D2-080: with the evening check-in, the week review and a new plan when something
             # changed. D2-091: only on Sunday evening, her words: "dovrebbe mandarmelo solo la domenica".
@@ -1836,6 +1899,21 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
         return len(planned) + len(later)
 
     app.state.tick = tick
+
+    period_asked = set()  # D2-146: the days already asked, also in the memory store (a restart)
+
+    def ask_period(now):
+        """With the evening check-in, from the expected day until "È partito": once a day."""
+        due = period_check.period_due(now.date(), settings().cycle)
+        if due is None or now.date() in period_asked or remember("get", PERIOD_ASKED_KEY) == now.date().isoformat():
+            return
+        try:
+            tell(period_check.period_question(due, say_day), period_check.BUTTONS)
+        except RuntimeError as failure:
+            print(f"period question: {failure}")
+            return
+        period_asked.add(now.date())
+        remember("put", PERIOD_ASKED_KEY, now.date().isoformat())
 
     def telegram_note(title, text, at=None, priority=None, link=None):
         if at is not None:
@@ -2048,33 +2126,85 @@ if __name__ == "__main__":  # pragma: no cover
     read_tools = build_read_tools(fetch_events, lambda: list(live.tasks), fetch_projects, pages, fetch_text,
                                   notion_search, fetch_rows)
     print(f"Chat read tools: {sorted(read_tools)}")
+    # V1 memory: Supabase. D2-151: Dani's own data lives there, not in Notion.
+    from memory_store import Memory
+
+    import supabase_stores as own
+
+    memory = None
+    if os.environ.get("SUPABASE_URL") and os.environ.get("SUPABASE_SERVICE_KEY"):
+        memory = Memory(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_KEY"])
+        print("Memory: Supabase")
+    else:
+        print("Memory: this process only (no SUPABASE_URL): a restart forgets the chat")
+    long_ago = clock().date() - timedelta(days=730)
+
+    def copy_from_notion(name, read_notion):
+        """D2-151: the first start with Supabase copies what Notion already has, once."""
+        try:
+            copied = own.import_once(memory, name, read_notion)
+        except RuntimeError as failure:  # Supabase down: tried again at the next start
+            print(f"{name}: not copied from Notion: {failure}")
+            return
+        if copied is not None:
+            print(f"{name}: {copied} entries copied from Notion to Supabase")
+
     save_totals = None
     usage_db = None if demo else os.environ.get("NOTION_USAGE_DB_ID")
-    if usage_db:
+    if memory is not None:
+        if usage_db:
+            copy_from_notion("usage", lambda: own.notion_usage_entries(
+                query_usage(env["notion_token"], usage_db, long_ago)))
+        load_usage, store_usage = own.usage_store(memory)
+        try:
+            usage_log.load(load_usage(clock().date() - timedelta(days=30)))
+        except (RuntimeError, ValueError) as failure:
+            print(f"usage history not loaded: {failure}")
+        save_totals = lambda: usage_log.flush(store_usage)
+        print("Token usage saved in Supabase")
+    elif usage_db:
         try:
             usage_log.load(query_usage(env["notion_token"], usage_db, clock().date() - timedelta(days=30)))
         except (RuntimeError, ValueError) as failure:
             print(f"usage history not loaded: {failure}")
         save_totals = lambda: usage_log.flush(
             lambda row, page_id: save_usage(env["notion_token"], usage_db, row, page_id))
-    print("Token usage saved in Notion" if usage_db else "Token usage kept in memory only (no NOTION_USAGE_DB_ID)")
-    # D2-058: her life context page, re-read in the background loop.
-    life = None
-    context_page = None if demo else os.environ.get("NOTION_CONTEXT_PAGE_ID")
-    if context_page:
-        life = LifeContext(lambda: page_text(env["notion_token"], context_page))
-        print("Life context: " + ("read" if life.refresh() else f"not read ({life.error})"))
+        print("Token usage saved in Notion (no Supabase)")
+    else:
+        print("Token usage kept in memory only (no Supabase, no NOTION_USAGE_DB_ID)")
 
-    # D2-062: Dani's character page, re-read like the life page.
-    character = None
-    character_page = None if demo else os.environ.get("NOTION_PERSONA_PAGE_ID")
-    if character_page:
-        character = LifeContext(lambda: page_text(env["notion_token"], character_page))
+    # D2-058 / D2-062: her life page and Dani's character page. D2-151: in Supabase,
+    # edited in Settings; Notion is read only once, to copy what she already wrote.
+    life = character = None
+    own_pages = None
+    page_ids = {"life": None if demo else os.environ.get("NOTION_CONTEXT_PAGE_ID"),
+                "character": None if demo else os.environ.get("NOTION_PERSONA_PAGE_ID")}
+    if memory is not None:
+        for name, page_id in page_ids.items():
+            if page_id:
+                copy_from_notion(f"page {name}", lambda page_id=page_id, name=name: own.notion_page_entries(
+                    name, page_text(env["notion_token"], page_id)))
+        life = LifeContext(lambda: own.read_page(memory, "life"))
+        character = LifeContext(lambda: own.read_page(memory, "character"))
+        own_pages = lambda name, text: own.write_page(memory, name, text)
+    else:
+        if page_ids["life"]:
+            life = LifeContext(lambda: page_text(env["notion_token"], page_ids["life"]))
+        if page_ids["character"]:
+            character = LifeContext(lambda: page_text(env["notion_token"], page_ids["character"]))
+    if life:
+        print("Life context: " + ("read" if life.refresh() else f"not read ({life.error})"))
+    if character:
         print("Dani's character: " + ("read" if character.refresh() else f"not read ({character.error})"))
 
     # D2-060: the week's focus from the Sunday check-in.
     focus_db = None if demo else os.environ.get("NOTION_FOCUS_DB_ID")
-    if focus_db:
+    if memory is not None:
+        if focus_db:
+            copy_from_notion("focus", lambda: own.notion_focus_entries(
+                query_focus(env["notion_token"], focus_db, long_ago)))
+        week_focus = WeekFocus(*own.focus_store(memory))
+    elif focus_db:
         week_focus = WeekFocus(lambda since: query_focus(env["notion_token"], focus_db, since),
                                lambda monday, text, page_id: save_focus(env["notion_token"], focus_db, monday, text, page_id))
     else:
@@ -2100,9 +2230,14 @@ if __name__ == "__main__":  # pragma: no cover
     print("Morning briefing: " + ("Telegram at 06:30" if os.environ.get("TELEGRAM_BOT_TOKEN") else
                                   "ntfy on" if send_note else "no channel (no NTFY_TOPIC, no Telegram)"))
 
-    # D2-064: the mood diary.
+    # D2-064: the mood diary. D2-151: in Supabase.
     mood_db = None if demo else os.environ.get("NOTION_MOOD_DB_ID")
-    if mood_db:
+    if memory is not None:
+        if mood_db:
+            copy_from_notion("mood", lambda: own.notion_mood_entries(
+                query_mood(env["notion_token"], mood_db, long_ago)))
+        mood_log = MoodLog(*own.mood_store(memory))
+    elif mood_db:
         mood_log = MoodLog(lambda since: query_mood(env["notion_token"], mood_db, since),
                            lambda day, mood, page_id: save_mood(env["notion_token"], mood_db, day, mood, page_id))
     else:
@@ -2144,15 +2279,7 @@ if __name__ == "__main__":  # pragma: no cover
         else:
             print("Telegram: DANI_URL is missing, the webhook cannot be set")
 
-    # V1 memory, mail and Fitbit.
-    from memory_store import Memory
-
-    memory = None
-    if os.environ.get("SUPABASE_URL") and os.environ.get("SUPABASE_SERVICE_KEY"):
-        memory = Memory(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_KEY"])
-        print("Memory: Supabase")
-    else:
-        print("Memory: this process only (no SUPABASE_URL): a restart forgets the chat")
+    # V1 memory (created above, D2-151), mail and Fitbit.
     mail = None
     if os.environ.get("GMAIL_USER") and os.environ.get("GMAIL_APP_PASSWORD"):
         import mail_client
@@ -2241,7 +2368,7 @@ if __name__ == "__main__":  # pragma: no cover
     print("Books: Notion archive" if books_db else "Books: no NOTION_BOOKS_DB_ID, pages only")
     app = create_app(live, mark_done, chat_client, voice_client, pin, settings_path,
                      delete_event=delete_event, move_event=move_event, create_block=create_block,
-                     create_task=create_task, read_tools=read_tools, usage_log=usage_log, life=life,
+                     create_task=create_task, read_tools=read_tools, usage_log=usage_log, life=life, own_pages=own_pages,
                      week_focus=week_focus, send_note=send_note, character=character, mood_log=mood_log,
                      telegram=telegram, caller=caller, memory=memory, mail=mail, fitbit=fitbit,
                      set_status=set_status, set_actual_time=set_actual_time, park_idea=park,
@@ -2249,7 +2376,7 @@ if __name__ == "__main__":  # pragma: no cover
     # Started after the app exists: after_refresh uses app.state.tick.
     threading.Thread(target=refresh_forever, args=(live, settings_path), kwargs={"after": after_refresh}, daemon=True).start()
     print(f"Dani dashboard on http://{host}:{port}" + (" (demo data)" if demo else ""))
-    # D2-151: the MCP server for Claude and the iPhone widget, only with the
+    # D2-152: the MCP server for Claude and the iPhone widget, only with the
     # passphrase hash set (the passphrase itself is never stored).
     passphrase_hash = os.environ.get("DANI_MCP_PASSPHRASE_HASH")
     if passphrase_hash:
