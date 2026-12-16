@@ -272,11 +272,18 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
     #  - until the copy has been read, nothing is saved: a save made from the empty defaults
     #    would overwrite the good copy (the old restore gave up after one failed read);
     #  - a failed write to Supabase is told to her, never only printed.
+    # D2-150: with a memory store the settings live ONLY in Supabase (kv "settings");
+    # this process keeps them in RAM, never on Render's disk. The file is used only
+    # without Supabase (local runs, demo, tests). Two rules from D2-148 stay:
+    #  - until the copy has been read, nothing is saved: a save made from the empty defaults
+    #    would overwrite the good copy;
+    #  - a failed write to Supabase is told to her, never only printed.
     restored = {"done": memory is None}
     restore_lock = threading.Lock()
+    in_memory = {"settings": UserSettings()}  # the Supabase copy, once read
 
     def restore_settings():
-        """Bring the kv copy into the file; True when done. A broken copy counts as done
+        """Read the kv copy into RAM; True when done. A broken copy counts as done
         (it can never be read, so a new save may replace it); an unreachable store does not."""
         with restore_lock:
             if restored["done"]:
@@ -292,23 +299,25 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
                 return False
             try:
                 if saved:
-                    write_settings(UserSettings.model_validate(saved), settings_path)
+                    in_memory["settings"] = UserSettings.model_validate(saved)
             except ValidationError as failure:
                 print(f"settings in memory are broken, ignored: {failure.errors()[0]['msg']}")
             restored["done"] = True
             return True
 
     def save_settings(updated):
-        """Supabase first, then the file. HTTPException when the kv copy could not be read
-        or written: the page says "non salvato" instead of losing it at the next restart."""
-        if memory is not None:
-            if not restore_settings():
-                raise HTTPException(status_code=503, detail="Supabase non risponde: non salvo, riprova tra poco")
-            try:
-                memory.put(SETTINGS_KEY, updated.model_dump_json())
-            except RuntimeError as failure:
-                raise HTTPException(status_code=502, detail=f"non salvato su Supabase: {failure}")
-        write_settings(updated, settings_path)
+        """Supabase only (or the file without Supabase). HTTPException when the kv copy could
+        not be read or written: the page says "non salvato" instead of losing it."""
+        if memory is None:
+            write_settings(updated, settings_path)
+            return updated
+        if not restore_settings():
+            raise HTTPException(status_code=503, detail="Supabase non risponde: non salvo, riprova tra poco")
+        try:
+            memory.put(SETTINGS_KEY, updated.model_dump_json())
+        except RuntimeError as failure:
+            raise HTTPException(status_code=502, detail=f"non salvato su Supabase: {failure}")
+        in_memory["settings"] = updated
         return updated
 
     restore_settings()
@@ -415,7 +424,9 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
     api = APIRouter(prefix="/api", dependencies=[Depends(check_pin)])
 
     def settings():
-        restore_settings()  # once; again only while Supabase did not answer
+        if memory is not None:
+            restore_settings()  # once; again only while Supabase did not answer
+            return in_memory["settings"]
         try:
             return read_settings(settings_path)
         except ValueError as problem:
@@ -556,12 +567,13 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
     @api.put("/settings")
     def put_settings(body: SettingsBody):
         current = settings()
-        updated = UserSettings(
-            context=body.context,
-            cycle=body.cycle,
-            tickable_calendars=[name.strip() for name in body.tickable_calendars if name.strip()],
-            hidden_events=current.hidden_events,
-        )
+        # D2-150: a copy of the current settings, so what this page does not show
+        # (hidden events, rejected blocks, postponed tasks) is kept, not reset.
+        updated = current.model_copy(update={
+            "context": body.context,
+            "cycle": body.cycle,
+            "tickable_calendars": [name.strip() for name in body.tickable_calendars if name.strip()],
+        })
         save_settings(updated)
         # Her context must act now, not at the next background refresh: re-ask
         # the priority with the new context (update_priority already skips the
@@ -1399,6 +1411,7 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
             raise HTTPException(status_code=502, detail=f"Whisper non disponibile: {type(failure).__name__}")
 
     app.include_router(api)
+    app.state.settings = settings  # D2-150: the refresh loop reads them from here, never from a file
 
     # --- D2-070: the wake-up call ---------------------------------------------------
     mornings = {}
@@ -2160,7 +2173,7 @@ if __name__ == "__main__":  # pragma: no cover
             character.refresh()
         refresh_focus()
         try:
-            live.update_split(combine(life.current() if life else "", read_settings(settings_path).context,
+            live.update_split(combine(life.current() if life else "", app.state.settings().context,
                                       character.current() if character else ""))
         except Exception as failure:  # never stops the refresh loop
             print(f"split: {failure!r}")
