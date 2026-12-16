@@ -1,4 +1,4 @@
-"""D2-152: Dani as a remote MCP server (Streamable HTTP), for a custom
+"""D2-153: Dani as a remote MCP server (Streamable HTTP), for a custom
 connector in Claude and the iPhone widget.
 
 What is here:
@@ -18,6 +18,7 @@ Tokens are random, kept only as SHA-256 hashes, in Supabase when it is set
 import hashlib
 import hmac
 import html
+import re
 import secrets
 import sys
 import threading
@@ -326,14 +327,40 @@ def is_mcp_path(path):
     return path in MCP_PATHS or path.startswith("/.well-known/oauth-")
 
 
-def with_mcp(app, mcp_app):
+def with_mcp(app, mcp_app, log=print):
     """One ASGI app: MCP and OAuth paths to ``mcp_app``, the rest to ``app``.
-    The lifespan (start and stop of the MCP session manager) goes to mcp_app."""
+    The lifespan (start and stop of the MCP session manager) goes to mcp_app.
+
+    Each MCP or OAuth request is logged as method, path, status and time, so
+    Render's Logs show where a connection from Claude stops. Never the query
+    string or a header: codes, state and tokens stay out of the logs."""
 
     async def dispatch(scope, receive, send):
-        if scope["type"] == "lifespan" or (scope["type"] == "http" and is_mcp_path(scope["path"])):
+        if scope["type"] == "lifespan":
             return await mcp_app(scope, receive, send)
-        return await app(scope, receive, send)
+        if scope["type"] != "http" or not is_mcp_path(scope["path"]):
+            return await app(scope, receive, send)
+        started, status, why = time.monotonic(), [None], []
+
+        async def send_and_note(message):
+            if message["type"] == "http.response.start":
+                status[0] = message["status"]
+                location = dict(message.get("headers") or []).get(b"location", b"").decode(errors="replace")
+                # An /authorize refusal goes back to Claude as ?error=...: keep only that word.
+                found = re.search(r"[?&]error=([\w.-]+)", location)
+                if found:
+                    why.append(found.group(1))
+            elif message["type"] == "http.response.body" and (status[0] or 0) >= 400 \
+                    and scope["path"] in ("/token", "/register", "/authorize", "/revoke"):
+                # OAuth errors are JSON like {"error": "invalid_client", ...}: no secret in them.
+                why.append(message.get("body", b"")[:200].decode(errors="replace"))
+            await send(message)
+
+        try:
+            await mcp_app(scope, receive, send_and_note)
+        finally:
+            elapsed = int((time.monotonic() - started) * 1000)
+            log(f"mcp: {scope['method']} {scope['path']} -> {status[0]} in {elapsed} ms" + (f" {why[0]}" if why else ""))
 
     return dispatch
 

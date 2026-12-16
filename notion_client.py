@@ -138,7 +138,7 @@ def query_open_tasks(token, database_id, http=post_json):
 
 
 def query_tasks_due(token, database_id, day, http=post_json):
-    """D2-152: every task whose Due Date is ``day``, whatever its status, so the
+    """D2-153: every task whose Due Date is ``day``, whatever its status, so the
     widget can show the ones already done as ticked. Paged and validated like
     ``query_open_tasks``: one bad row is an error, never a shorter list."""
     tasks = []
@@ -159,7 +159,7 @@ def _same_id(a, b):
 
 
 def task_status(token, database_id, page_id, http=get_json):
-    """D2-152: the Status of one task page, read before ``complete_task`` writes.
+    """D2-153: the Status of one task page, read before ``complete_task`` writes.
 
     The page must belong to her Tasks database: any other Notion page is refused
     with ValueError, so the MCP tool can never change a page outside it."""

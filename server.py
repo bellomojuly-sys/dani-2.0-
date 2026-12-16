@@ -2376,9 +2376,11 @@ if __name__ == "__main__":  # pragma: no cover
     # Started after the app exists: after_refresh uses app.state.tick.
     threading.Thread(target=refresh_forever, args=(live, settings_path), kwargs={"after": after_refresh}, daemon=True).start()
     print(f"Dani dashboard on http://{host}:{port}" + (" (demo data)" if demo else ""))
-    # D2-152: the MCP server for Claude and the iPhone widget, only with the
+    # D2-153: the MCP server for Claude and the iPhone widget, only with the
     # passphrase hash set (the passphrase itself is never stored).
     passphrase_hash = os.environ.get("DANI_MCP_PASSPHRASE_HASH")
+    # ``app`` stays the FastAPI app: after_refresh reads app.state (the wrapper has none).
+    served = app
     if passphrase_hash:
         import mcp_server
         from memory_store import read_json, write_json
@@ -2399,8 +2401,8 @@ if __name__ == "__main__":  # pragma: no cover
         base_url = (os.environ.get("DANI_URL") or f"http://{host}:{port}").rstrip("/")
         oauth = mcp_server.DaniOAuth(passphrase_hash, vault)
         server = mcp_server.build_server(fetch_tasks_due, fetch_events, read_status, write_status, oauth, base_url)
-        app = mcp_server.with_mcp(app, mcp_server.http_app(server))
+        served = mcp_server.with_mcp(app, mcp_server.http_app(server))
         print(f"MCP server on {base_url}/mcp (tokens {'in Supabase' if memory is not None else 'in memory only'})")
     else:
         print("MCP server: off (no DANI_MCP_PASSPHRASE_HASH)")
-    uvicorn.run(app, host=host, port=port, log_level="warning")
+    uvicorn.run(served, host=host, port=port, log_level="warning")

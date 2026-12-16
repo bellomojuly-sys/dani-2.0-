@@ -1,4 +1,4 @@
-"""D2-152: the MCP server, through the MCP protocol and over HTTP with OAuth.
+"""D2-153: the MCP server, through the MCP protocol and over HTTP with OAuth.
 
 Everything runs in this process with fake sources: no network, no real Notion.
 """
@@ -325,3 +325,37 @@ def test_without_a_stored_hash_nobody_can_sign_in():
     oauth.pending["r"] = ("c", None, 10**12)
     with pytest.raises(ValueError, match="Passphrase sbagliata"):
         oauth.login("r", "")
+
+
+def test_each_mcp_request_is_logged_without_secrets():
+    lines = []
+    sources, saved = Sources(), Saved()
+    oauth = mcp_server.DaniOAuth(HASH, mcp_server.Vault(saved.load, saved.save))
+    other = FastAPI()
+    other.get("/healthz")(lambda: {"ok": True})
+    app = mcp_server.with_mcp(other, mcp_server.http_app(server_for(sources, oauth)), log=lines.append)
+    with TestClient(app, base_url=BASE) as client:
+        client.get("/healthz")
+        token, _ = sign_in(client)
+        client.post("/token", data={"grant_type": "authorization_code", "code": "nope", "client_id": "nobody"})
+        client.get("/authorize", params={"response_type": "code", "client_id": register(client).json()["client_id"],
+                                         "redirect_uri": CLAUDE, "code_challenge": "x" * 43,
+                                         "code_challenge_method": "S256", "scope": "other"}, follow_redirects=False)
+    assert not any("/healthz" in line for line in lines)  # only the MCP side is logged
+    assert any(line.startswith("mcp: POST /register -> 201") for line in lines)
+    assert any(line.startswith("mcp: POST /token -> 200") for line in lines)
+    assert any("/token -> 401" in line and "invalid_client" in line for line in lines)
+    assert any("/authorize -> 302" in line and line.endswith("invalid_scope") for line in lines)
+    secret = token.json()["access_token"]
+    assert not any(secret in line or "code=" in line or PASSPHRASE in line for line in lines)
+
+
+def test_server_py_does_not_replace_app_with_the_wrapper():
+    """16 Dec on Render: ``app = with_mcp(app, ...)`` broke the refresh loop
+    ('function' object has no attribute 'state'): after_refresh reads app.state.
+    The wrapper must get its own name in server.py's start-up code."""
+    with open("server.py") as handle:
+        source = handle.read()
+    assert "served = mcp_server.with_mcp(app," in source
+    assert not re.search(r"\n\s*app = mcp_server\.with_mcp", source)
+    assert "uvicorn.run(served," in source
