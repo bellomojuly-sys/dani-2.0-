@@ -12,7 +12,7 @@ from live import Live
 from models import AMSTERDAM
 from notion_client import task_from_page
 from server import create_app
-from store import read_settings
+from store import UserSettings, read_settings, write_settings
 from test_chat import FakeChat, FakeWhisper
 
 with open("fixtures/notion_query.json") as handle:
@@ -1724,7 +1724,7 @@ def test_the_cycle_survives_a_restart_that_wipes_the_settings_file(tmp_path):
     http = TestClient(create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None, memory=memory))
     cycle = {"start": "2026-12-01", "cycle_length": 29, "period_length": 5, "confirmed": True}
     assert http.put("/api/settings", json={"context": "", "cycle": cycle, "tickable_calendars": []}).status_code == 200
-    os.remove(rig.path)  # the restart
+    assert not os.path.exists(rig.path)  # D2-150: nothing on Render's disk to lose
     restarted = TestClient(create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None, memory=memory))
     assert restarted.get("/api/settings").json()["cycle"] == cycle
 
@@ -1828,6 +1828,43 @@ def test_a_broken_copy_in_the_memory_store_never_stops_dani(tmp_path):
     memory.kv["settings"] = "not json"
     http = TestClient(create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None, memory=memory))
     assert http.get("/api/settings").json()["cycle"] is None
+
+
+def test_with_supabase_the_settings_never_touch_the_server_disk(tmp_path):
+    # D2-150, her 16 Dec: "tutti i dati devono stare su Supabase e non su Render".
+    import json as js
+    import os
+    rig, memory = Rig(tmp_path), SlowMemory(down=False)
+    http = TestClient(create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None, memory=memory))
+    assert http.put("/api/settings", json={"context": "", "cycle": CYCLE, "tickable_calendars": []}).status_code == 200
+    assert not os.path.exists(rig.path)  # nothing written on Render
+    assert js.loads(memory.kv["settings"])["cycle"] == CYCLE
+    assert http.get("/api/settings").json()["cycle"] == CYCLE  # read back from RAM, the Supabase copy
+
+
+def test_with_supabase_an_old_file_on_disk_is_never_read(tmp_path):
+    rig, memory = Rig(tmp_path), SlowMemory(down=False)
+    write_settings(UserSettings(context="old file"), rig.path)
+    http = TestClient(create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None, memory=memory))
+    assert http.get("/api/settings").json()["context"] == ""
+
+
+def test_saving_the_settings_page_keeps_rejected_and_postponed_tasks(tmp_path):
+    # D2-150: the Settings page rebuilt the settings and reset what it does not show.
+    import json as js
+    rig, memory = Rig(tmp_path), SlowMemory(down=False)
+    memory.kv["settings"] = js.dumps({"rejected_blocks": ["t1"], "postponed": {"t2": "2026-12-17"}})
+    http = TestClient(create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None, memory=memory))
+    assert http.put("/api/settings", json={"context": "x", "cycle": None, "tickable_calendars": []}).status_code == 200
+    kept = js.loads(memory.kv["settings"])
+    assert kept["context"] == "x" and kept["rejected_blocks"] == ["t1"] and kept["postponed"] == {"t2": "2026-12-17"}
+
+
+def test_the_refresh_loop_reads_the_settings_from_supabase(tmp_path):
+    import json as js
+    rig, memory = Rig(tmp_path), SlowMemory({"settings": js.dumps({"context": "from supabase"})}, down=False)
+    app = create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None, memory=memory)
+    assert app.state.settings().context == "from supabase"
 
 
 def test_the_goal_of_the_month_is_served(tmp_path):
