@@ -120,6 +120,7 @@ def test_settings_are_saved_and_keep_the_hidden_events(rig):
     assert saved["tickable_calendars"] == ["studio", "personale"]
     assert len(saved["hidden_events"]) == 1  # the page cannot erase them by saving
     assert saved.pop("priority_recalculated") is True
+    assert saved.pop("stored") == "server"  # no Supabase in this rig: she is told it is lost at a restart
     assert rig.http.get("/api/settings").json() == saved
     assert rig.http.get("/api/state").json()["cycle"]["phase"] == "in arrivo"
 
@@ -1726,6 +1727,61 @@ def test_the_cycle_survives_a_restart_that_wipes_the_settings_file(tmp_path):
     os.remove(rig.path)  # the restart
     restarted = TestClient(create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None, memory=memory))
     assert restarted.get("/api/settings").json()["cycle"] == cycle
+
+
+class SlowMemory:
+    """Supabase that does not answer at first (Render waking up), then answers."""
+
+    def __init__(self, kv=None, down=True):
+        self.kv, self.down, self.fail_put = dict(kv or {}), down, False
+
+    def get(self, key):
+        if self.down:
+            raise RuntimeError("memory could not be reached: timed out")
+        return self.kv.get(key)
+
+    def put(self, key, value):
+        if self.down or self.fail_put:
+            raise RuntimeError("memory answered HTTP 500")
+        self.kv[key] = value
+
+
+CYCLE = {"start": "2026-12-01", "cycle_length": 29, "period_length": 5, "confirmed": True}
+
+
+def test_supabase_slow_at_start_never_erases_the_saved_cycle(tmp_path):
+    # Her 16 Dec: the dates were lost again. A failed first read must not let a save of the
+    # empty defaults overwrite the good copy; once Supabase answers, the cycle comes back.
+    import json as js
+    rig = Rig(tmp_path)
+    memory = SlowMemory({"settings": js.dumps({"cycle": CYCLE})})
+    http = TestClient(create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None, memory=memory))
+    answer = http.put("/api/settings", json={"context": "x", "cycle": None, "tickable_calendars": []})
+    assert answer.status_code == 503 and "Supabase" in answer.json()["detail"]
+    assert js.loads(memory.kv["settings"])["cycle"] == CYCLE  # the good copy is untouched
+    memory.down = False
+    assert http.get("/api/settings").json()["cycle"] == CYCLE
+
+
+def test_a_failed_supabase_write_is_told_and_the_old_copy_stays(tmp_path):
+    rig, memory = Rig(tmp_path), SlowMemory(down=False)
+    http = TestClient(create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None, memory=memory))
+    memory.fail_put = True
+    answer = http.put("/api/settings", json={"context": "", "cycle": CYCLE, "tickable_calendars": []})
+    assert answer.status_code == 502 and "non salvato su Supabase" in answer.json()["detail"]
+    assert "settings" not in memory.kv
+
+
+def test_the_supabase_copy_wins_over_an_old_file_and_saves_say_where(tmp_path):
+    import json as js
+    rig, memory = Rig(tmp_path), SlowMemory(down=False)
+    http = TestClient(create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None, memory=memory))
+    saved = http.put("/api/settings", json={"context": "", "cycle": CYCLE, "tickable_calendars": []}).json()
+    assert saved["stored"] == "supabase" and js.loads(memory.kv["settings"])["cycle"] == CYCLE
+    newer = dict(CYCLE, start="2026-12-15")
+    memory.kv["settings"] = js.dumps({"cycle": newer})  # the file on disk still has the old start
+    restarted = TestClient(create_app(rig.live, rig.done.append, None, None, None, rig.path, web_dir=None, memory=memory))
+    assert restarted.get("/api/settings").json()["cycle"] == newer
 
 
 def test_a_broken_copy_in_the_memory_store_never_stops_dani(tmp_path):

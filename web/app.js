@@ -586,9 +586,11 @@ async function saveSettings() {
   };
   try {
     const saved = await api("/api/settings", { method: "PUT", json: body });
+    // Her 16 Dec: say where it is kept; "solo su questo server" is lost at the next restart of Render.
+    const where = saved.stored === "supabase" ? "Salvato su Supabase" : "Salvato solo su questo server (si perde al riavvio)";
     $("#save-note").textContent = saved.priority_recalculated
-      ? "Salvato. Priorità e blocchi ricalcolati."
-      : "Salvato, ma il modello non risponde: la priorità si ricalcola al prossimo aggiornamento.";
+      ? `${where}. Priorità e blocchi ricalcolati.`
+      : `${where}, ma il modello non risponde: la priorità si ricalcola al prossimo aggiornamento.`;
     await poll();
   } catch (failure) {
     $("#save-note").textContent = "";

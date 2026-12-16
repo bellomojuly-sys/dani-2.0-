@@ -31,7 +31,7 @@ from typing import Literal, Optional
 from fastapi import APIRouter, Body, Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from delete_events import PROPOSE_DELETE_SCHEMA, DeleteProposal, build_delete_proposal, describe_delete
 from plan_message import (OldBlock, PlanProposal, describe_plan, describe_removal, plan_reasoning, review_note,
@@ -266,23 +266,50 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
             print(f"memory {method} failed: {failure}")
             return None
 
-    def save_settings(updated):
-        """Write the settings file and a copy in the memory store: Render's free disk is wiped
-        at every restart, and the cycle she set was lost (her 15 Dec)."""
-        write_settings(updated, settings_path)
-        remember("put", SETTINGS_KEY, updated.model_dump_json())
-        return updated
+    # Her 16 Dec: the cycle dates were still lost after D2-148. With Supabase set up, the copy
+    # in kv is the source of truth and the file is only this process's cache (Render's free
+    # disk is wiped at every restart). Two rules close the old holes:
+    #  - until the copy has been read, nothing is saved: a save made from the empty defaults
+    #    would overwrite the good copy (the old restore gave up after one failed read);
+    #  - a failed write to Supabase is told to her, never only printed.
+    restored = {"done": memory is None}
+    restore_lock = threading.Lock()
 
     def restore_settings():
-        """After a restart the file is gone: bring the copy back from the memory store."""
-        if memory is None or os.path.exists(settings_path):
-            return
-        try:
-            saved = read_json(memory, SETTINGS_KEY)
-            if saved:
-                write_settings(UserSettings.model_validate(saved), settings_path)
-        except Exception as failure:  # never stops Dani from starting
-            print(f"settings not restored from memory: {failure!r}")
+        """Bring the kv copy into the file; True when done. A broken copy counts as done
+        (it can never be read, so a new save may replace it); an unreachable store does not."""
+        with restore_lock:
+            if restored["done"]:
+                return True
+            try:
+                saved = read_json(memory, SETTINGS_KEY)
+            except ValueError as failure:  # not JSON: never stops Dani
+                print(f"settings in memory are broken, ignored: {failure}")
+                restored["done"] = True
+                return True
+            except RuntimeError as failure:  # Supabase not reachable: try again at the next read
+                print(f"settings not restored from memory yet: {failure}")
+                return False
+            try:
+                if saved:
+                    write_settings(UserSettings.model_validate(saved), settings_path)
+            except ValidationError as failure:
+                print(f"settings in memory are broken, ignored: {failure.errors()[0]['msg']}")
+            restored["done"] = True
+            return True
+
+    def save_settings(updated):
+        """Supabase first, then the file. HTTPException when the kv copy could not be read
+        or written: the page says "non salvato" instead of losing it at the next restart."""
+        if memory is not None:
+            if not restore_settings():
+                raise HTTPException(status_code=503, detail="Supabase non risponde: non salvo, riprova tra poco")
+            try:
+                memory.put(SETTINGS_KEY, updated.model_dump_json())
+            except RuntimeError as failure:
+                raise HTTPException(status_code=502, detail=f"non salvato su Supabase: {failure}")
+        write_settings(updated, settings_path)
+        return updated
 
     restore_settings()
 
@@ -388,6 +415,7 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
     api = APIRouter(prefix="/api", dependencies=[Depends(check_pin)])
 
     def settings():
+        restore_settings()  # once; again only while Supabase did not answer
         try:
             return read_settings(settings_path)
         except ValueError as problem:
@@ -540,6 +568,7 @@ def create_app(live, mark_done, chat_client=None, voice_client=None, pin=None,
         # LLM call when nothing changed). The plan follows by itself, because
         # /api/state rebuilds the blocks from the priority at every call.
         answer = updated.model_dump(mode="json")
+        answer["stored"] = "supabase" if memory is not None else "server"  # her 16 Dec: where it is kept
         try:
             live.update_priority(updated.context)
             answer["priority_recalculated"] = True
