@@ -78,5 +78,8 @@ services:
         sync: false
       - key: OPENAI_API_KEY
         sync: false
+      # D2-151: the hash of the MCP passphrase (python3 mcp_server.py hash); without it /mcp is off.
+      - key: DANI_MCP_PASSPHRASE_HASH
+        sync: false
       - key: GOOGLE_SERVICE_ACCOUNT_FILE
         value: /etc/secrets/google-service-account.json

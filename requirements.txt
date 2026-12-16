@@ -12,3 +12,5 @@ httpx
 # Google Calendar API (2026-11-10): turns the service-account key into an access token.
 google-auth
 requests
+# Remote MCP server for Claude and the iPhone widget (D2-151): Streamable HTTP and the OAuth endpoints.
+mcp
