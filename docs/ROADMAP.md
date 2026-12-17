@@ -433,6 +433,21 @@ dependency.
 | D2-152 | Her 16 Dec: a weekly backup of Supabase, somewhere she can download it, with no messages ("Telegram mette troppo rumore"). A GitHub Action in a private repository `dani-backup` reads the four tables every Sunday at 22:47 and commits them (her two pages also as Markdown); secrets (token, secret, password) left out; an empty read never replaces a good backup (the job fails and GitHub e-mails her); `restore.py` puts chosen kv entries back after her yes. Code ready in `backup/` (see `backup/DA-FARE.md`) | Every Sunday a copy of her data she owns | Tests: every table and her pages written; secrets left out; the key headers; reading page by page; an empty read refused; restore only after her yes. Each check broken on purpose is caught | ⬜ to do (her 16 Dec: "segnalo da fare, adesso non ho tempo"): create the private repo, give the Claude app access, publish `backup/`, add the two secrets, first run by hand |
 | D2-153 | Her 16 Dec: Dani as a remote MCP server (Streamable HTTP, `/mcp` on the same Render service), added in Claude as the custom connector "Dani", for an iPhone widget with her day as tasks. Two tools: `get_today(date, timeZone)` (readOnly) — the Notion tasks with Due Date that day (any status), her events and her shifts (work calendars), stable ids, all-day first then by time, ISO 8601 with offset, null when all-day; `complete_task(id, done)` (not readOnly, not destructive, idempotent) — Done, or back to Not Started. OAuth 2.1 only for her: dynamic registration limited to Claude's and a local Inspector's redirect, a passphrase page (only its PBKDF2 hash on Render, `DANI_MCP_PASSPHRASE_HASH`), 5 wrong tries lock it 15 minutes, tokens as hashes in Supabase. A source that does not answer is an error, never an empty list; 10 s per source, at most 200 items | The connector "Dani" in Claude | Tests: both tools through the MCP protocol and over HTTP with the whole OAuth flow (401 without token, wrong passphrase, lock, code used once, PKCE, refresh rotated, foreign redirect refused); each check broken on purpose is caught (15 of 15). MCP Inspector (CLI) on the local demo server: tools/list with the annotations, get_today, complete_task, an error. Real: after the merge and the hash on Render, Claude connects and get_today shows her real day | 🟡 16 Dec — built, 1002 tests green; ✅ after her check from Claude |
 
+## Automazione per flussi (17 December, her idea) — to plan when she has time
+
+Her 17 Dec, after three reels of another creator's assistant ("Mark"/"Jarvis":
+it finds brands, writes the first mail, sends the invoice and the links on its
+own, labels every mail with its step; a voice call from the phone; a
+"Headquarter" of specialist agents): "voglio che automatizzi un po' tutto".
+Her method: first an inventory of every flow Dani must do, then each flow built
+and tested **on its own**, so one automated thing at a time ("una singola cosa
+non crea danni"). What made those reels look better is not the number of
+agents: one flow done end to end, by voice, with a visible trace of each step.
+
+| ID | Build | Visible output | Verify | Status |
+|---|---|---|---|---|
+| D2-154 | Inventory of Dani's flows, with her: for each flow its trigger (time, message, event), the steps, what Dani does alone and what needs her yes, the visible trace it leaves, what exists today (✅/🟡 rows) and what is missing. Then the order in which the flows are made solid one at a time. Open decision for the same session (Decision Log): one agent with one tool set per flow, or a specialist agent per flow (today "Later" point 6; Dani 1.0 with 11 agents became impossible to control) | `docs/FLOWS.md`, the list of flows in her order | She reads the list and confirms each flow and its order; the agent-per-flow question is answered in a Decision Log | ⬜ when she has time (her 17 Dec) |
+
 ## Sprint 4–5 (16 November – 18 December) — Dani on a real week
 
 Milestones only; steps get IDs when the sprint starts.
@@ -623,6 +638,7 @@ Stop and ask me (and propose a Decision Log) if a change:
 | 2026-12-16 | Her request: every Oggi card saves and opens Salute, and Salute has all the charts. D2-139 built in this session (the Salute page was already merged); the reading card now opens Salute instead of toggling the archive in place |
 | 2026-12-16 | Her report: the cycle dates entered 4 times were lost. D2-148 reopened and fixed in this session (Supabase is the source of truth for the settings) |
 | 2026-12-16 | Her request: D2-147, the cycle history, built in this session; her past cycles can be typed once by hand, and each start and end is kept in Supabase |
+| 2026-12-17 | Her idea after three reels of another creator's assistant: automate Dani flow by flow. New row D2-154 (inventory of the flows, then one flow at a time; agent-per-flow to decide in a Decision Log), in a new section "Automazione per flussi", to do when she has time. Next free ID, no renumbering |
 | 2026-12-16 | Her request ("dobbiamo fare entrambe le cose"): the history's averages now set the lengths in Settings (D2-147), and D2-146, the evening period question on Telegram, built in this session |
 | 2026-12-16 | Her request: a remote MCP server for Claude and an iPhone widget ("Dani"). D2-153 added (MCP was in "Later": her explicit ok, Render and the `mcp` SDK approved by her) and built; Cloudflare Workers not used (Decision Log D2-153) |
 | 2026-12-16 | ID clash: the weekly backup (another session) and the MCP server were both D2-152 on main. The MCP server becomes D2-153 (the backup keeps D2-152). On Render the MCP server's wrapper had replaced `app`, so the refresh loop failed (`'function' object has no attribute 'state'`) from 14:40 UTC: fixed, and each MCP and OAuth request is now logged (no codes or tokens) |
